@@ -19,12 +19,18 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 
 interface AuthPageProps {
   onBack: () => void;
+  /**
+   * 登录 / 注册成功之后要去哪。
+   * 没登录的人从封面进来是为了「开始用」，不该被扔回账号安全页；
+   * 已登录的人在「我的 → 账号与安全」里切账号，成功后回到原处，所以这里给可选。
+   */
+  onAuthenticated?: () => void;
 }
 
 type RegisterStep = 'form' | 'verify';
 type ResetStep = 'none' | 'request' | 'verify';
 
-export const AuthPage: React.FC<AuthPageProps> = ({ onBack }) => {
+export const AuthPage: React.FC<AuthPageProps> = ({ onBack, onAuthenticated }) => {
   const {
     currentUser,
     login,
@@ -106,7 +112,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack }) => {
     if (navigateTimerRef.current != null) window.clearTimeout(navigateTimerRef.current);
     navigateTimerRef.current = window.setTimeout(() => {
       navigateTimerRef.current = null;
-      onBack();
+      (onAuthenticated ?? onBack)();
     }, 400);
   };
 

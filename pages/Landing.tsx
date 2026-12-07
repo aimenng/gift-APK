@@ -135,9 +135,19 @@ export const LandingPage: React.FC<LandingProps> = ({ onEnter }) => {
           <div className="h-6" />
         )}
 
-        <div className="w-full max-w-xs animate-fade-in-up" style={{ animationDelay: '0.4s' }}>
-          <LoveTimer startDate={togetherDate} size="small" />
-        </div>
+        {currentUser ? (
+          <div className="w-full max-w-xs animate-fade-in-up" style={{ animationDelay: '0.4s' }}>
+            <LoveTimer startDate={togetherDate} size="small" />
+          </div>
+        ) : (
+          // 没登录的人看到别人的「在一起 1882 天」只会莫名其妙，这里改成一句引导。
+          <p
+            className="text-sage/60 text-xs tracking-[0.2em] uppercase animate-fade-in-up"
+            style={{ animationDelay: '0.4s' }}
+          >
+            从这里开始，留住你们的每一天
+          </p>
+        )}
       </div>
 
       <div

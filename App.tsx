@@ -15,6 +15,7 @@ import { EditProfilePage } from './pages/EditProfile';
 import { View } from './types';
 import { AppProvider } from './context';
 import { AuthProvider } from './authContext';
+import { useAuth } from './authContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/Toast';
 import { syncTime } from './utils/timeService';
@@ -54,9 +55,15 @@ const StartupTransition: React.FC<{ state: Exclude<BootSplashState, 'hidden'> }>
 );
 
 const AppContent: React.FC = () => {
+  const { currentUser } = useAuth();
   const [currentView, setCurrentView] = useState<View>(View.LANDING);
   const [transitioning, setTransitioning] = useState(false);
   const [displayView, setDisplayView] = useState<View>(View.LANDING);
+  // 登录页从哪来的：封面进来的（第一次用）还是「我的 → 账号与安全」进来的（切账号）
+  const [authOrigin, setAuthOrigin] = useState<'landing' | 'profile'>('profile');
+  // 登录/注册成功后由 Auth 页标记，等 currentUser 真正落地再决定去哪，
+  // 避免在还没拿到用户信息时用旧闭包判断「有没有伴侣」。
+  const [awaitingAuthRoute, setAwaitingAuthRoute] = useState(false);
 
   const navigateTo = (view: View) => {
     if (view === currentView) return;
@@ -68,15 +75,39 @@ const AppContent: React.FC = () => {
     }, 80);
   };
 
+  useEffect(() => {
+    if (!awaitingAuthRoute || !currentUser) return;
+    setAwaitingAuthRoute(false);
+    navigateTo(currentUser.boundInvitationCode ? View.TIMELINE : View.CONNECTION);
+    // navigateTo 每次渲染都是新函数，故意不放进依赖，避免重复跳转
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [awaitingAuthRoute, currentUser]);
+
   const renderView = () => {
     const viewToRender = displayView;
 
     if (viewToRender === View.LANDING) {
-      return <LandingPage onEnter={() => navigateTo(View.TIMELINE)} />;
+      return (
+        <LandingPage
+          onEnter={() => {
+            if (currentUser) {
+              navigateTo(View.TIMELINE);
+              return;
+            }
+            setAuthOrigin('landing');
+            navigateTo(View.ACCOUNT_SECURITY);
+          }}
+        />
+      );
     }
 
     if (viewToRender === View.ACCOUNT_SECURITY) {
-      return <AuthPage onBack={() => navigateTo(View.PROFILE)} />;
+      return (
+        <AuthPage
+          onBack={() => navigateTo(authOrigin === 'landing' ? View.LANDING : View.PROFILE)}
+          onAuthenticated={() => setAwaitingAuthRoute(true)}
+        />
+      );
     }
 
     if (viewToRender === View.EDIT_PROFILE) {
@@ -101,7 +132,10 @@ const AppContent: React.FC = () => {
       case View.PROFILE:
         return (
           <ProfilePage
-            onNavigateToAuth={() => navigateTo(View.ACCOUNT_SECURITY)}
+            onNavigateToAuth={() => {
+              setAuthOrigin('profile');
+              navigateTo(View.ACCOUNT_SECURITY);
+            }}
             onEditProfile={() => navigateTo(View.EDIT_PROFILE)}
             onManageConnection={() => navigateTo(View.CONNECTION)}
           />
