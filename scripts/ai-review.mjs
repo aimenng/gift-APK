@@ -30,6 +30,9 @@ const OUT = readArg('--out', null);
 const STAGED = hasFlag('--staged');
 const MAX_BYTES = 512 * 1024;
 
+// 内容类规则（乱码、debugger、console、TODO）跳过审查器自身，见下方说明。
+const SELF_SCAN_EXEMPT = new Set(['scripts/ai-review.mjs', 'scripts/ai-review-llm.mjs']);
+
 const git = (gitArgs) =>
   execFileSync('git', gitArgs, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 
@@ -145,32 +148,36 @@ for (const entry of changed) {
     }
   }
 
-  if (/[\uFFFD]/.test(scanTarget)) {
-    add('block', '编码损坏', `${file} 新增行里有 U+FFFD 替换字符（通常是 GBK/UTF-8 不匹配）`, file);
-  }
-  if (/锟斤拷|烫烫烫|屯屯屯/.test(scanTarget)) {
-    add('block', '编码损坏', `${file} 新增行里有典型 GBK 乱码（锟斤拷/烫烫烫）`, file);
-  }
+  // 审查器自己的源码里必然出现这些规则的字面量（"debugger"、乱码样本、TODO 关键字），
+  // 自扫只会制造误报 —— 内容类规则跳过自身，但密钥/生成物/敏感文件类照旧生效。
+  if (!SELF_SCAN_EXEMPT.has(file)) {
+    if (/[\uFFFD]/.test(scanTarget)) {
+      add('block', '编码损坏', `${file} 新增行里有 U+FFFD 替换字符（通常是 GBK/UTF-8 不匹配）`, file);
+    }
+    if (/锟斤拷|烫烫烫|屯屯屯/.test(scanTarget)) {
+      add('block', '编码损坏', `${file} 新增行里有典型 GBK 乱码（锟斤拷/烫烫烫）`, file);
+    }
 
-  const debugLines = addedLines.filter((line) => /\bdebugger\b/.test(line));
-  if (debugLines.length) {
-    add('block', '调试语句', `${file} 新增 ${debugLines.length} 处 debugger`, file);
-  }
+    const debugLines = addedLines.filter((line) => /\bdebugger\b/.test(line));
+    if (debugLines.length) {
+      add('block', '调试语句', `${file} 新增 ${debugLines.length} 处 debugger`, file);
+    }
 
-  const logs = addedLines.filter((line) => /console\.(log|debug)\(/.test(line));
-  const isTestish = /^(scripts\/test|scripts\/_|.*\.test\.|.*\.spec\.)/.test(file);
-  if (logs.length >= 5 && !isTestish) {
-    add('warn', '调试输出', `${file} 新增 ${logs.length} 处 console.log/debug，确认不是临时排查`, file);
-  }
+    const logs = addedLines.filter((line) => /console\.(log|debug)\(/.test(line));
+    const isTestish = /^(scripts\/test|scripts\/_|.*\.test\.|.*\.spec\.)/.test(file);
+    if (logs.length >= 5 && !isTestish) {
+      add('warn', '调试输出', `${file} 新增 ${logs.length} 处 console.log/debug，确认不是临时排查`, file);
+    }
 
-  const todos = addedLines.filter((line) => /\b(TODO|FIXME|XXX)\b/.test(line));
-  if (todos.length) {
-    add('info', '遗留标记', `${file} 新增 ${todos.length} 处 TODO/FIXME`, file);
-  }
+    const todos = addedLines.filter((line) => /\b(TODO|FIXME|XXX)\b/.test(line));
+    if (todos.length) {
+      add('info', '遗留标记', `${file} 新增 ${todos.length} 处 TODO/FIXME`, file);
+    }
 
-  const dataUrls = addedLines.filter((line) => /data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]{2000,}/.test(line));
-  if (dataUrls.length) {
-    add('warn', '内联大图片', `${file} 新增 ${dataUrls.length} 行超长 base64 图片，别写进源码或接口返回`, file);
+    const dataUrls = addedLines.filter((line) => /data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]{2000,}/.test(line));
+    if (dataUrls.length) {
+      add('warn', '内联大图片', `${file} 新增 ${dataUrls.length} 行超长 base64 图片，别写进源码或接口返回`, file);
+    }
   }
 }
 
