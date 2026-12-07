@@ -82,7 +82,7 @@ SUPABASE_ACCESS_TOKEN=sbp_xxxxxxxxxxxxxxxx
 ### 2.3 我拿到后能做什么
 
 - 列出你的项目、确认哪个是活的、读它的 API keys
-- **建表**：把 `backend/supabase/schema.sql` + 全部 `migration_*.sql` 跑上去（本地已经用真 PostgreSQL 验过 35/35，见 `ACCEPTANCE.md`）
+- **建表**：把 `backend/supabase/schema.sql` + 全部 `migration_*.sql` 跑上去（本地已经用真 PostgreSQL 验过 35/35，见 `docs/ACCEPTANCE.md`）
 - 把 `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` 写进 Vercel 环境变量
 - 把新的连接串写进 GitHub Secret `SUPABASE_DB_URL`，让 `Supabase migrations` workflow 以后能一键跑
 
