@@ -51,15 +51,7 @@ export const memoryCreateRecent = new Map();
 export const eventCreateInFlight = new Map();
 export const eventCreateRecent = new Map();
 
-export const fireAndForget = (task, label) => {
-  try {
-    Promise.resolve(task).catch((error) => {
-      console.error(`[${label}]`, error?.message || error);
-    });
-  } catch (error) {
-    console.error(`[${label}]`, error?.message || error);
-  }
-};
+export { fireAndForget } from '../asyncUtil.js';
 
 export const isPendingBindingConflict = (error) => {
   const code = String(error?.code || '');

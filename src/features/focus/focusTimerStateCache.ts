@@ -1,15 +1,12 @@
 import { apiGet, apiPatch } from '@/shared/utils/apiClient';
+import {
+  type CloudFocusTimerState,
+  type FocusTimerMode,
+  DEFAULT_FOCUS_TIMER_STATE,
+  normalizeFocusTimerState,
+} from '@/features/focus/timerState';
 
-export type FocusTimerMode = 'countdown' | 'countup';
-
-export interface CloudFocusTimerState {
-  mode: FocusTimerMode;
-  initialSeconds: number;
-  currentSeconds: number;
-  isActive: boolean;
-  startedAt: string | null;
-  updatedAt?: string | null;
-}
+export type { CloudFocusTimerState, FocusTimerMode };
 
 interface FocusTimerStateResponse {
   timerState?: CloudFocusTimerState;
@@ -19,15 +16,6 @@ interface FetchOptions {
   userId: string | null | undefined;
   force?: boolean;
 }
-
-const DEFAULT_TIMER_STATE: CloudFocusTimerState = {
-  mode: 'countdown',
-  initialSeconds: 25 * 60,
-  currentSeconds: 25 * 60,
-  isActive: false,
-  startedAt: null,
-  updatedAt: null,
-};
 
 const CACHE_TTL_MS = 20 * 1000;
 
@@ -40,40 +28,6 @@ let inFlightPromise: Promise<CloudFocusTimerState> | null = null;
 const hasFreshCache = (userId: string) =>
   cacheUserId === userId && cachedState !== null && Date.now() - cachedAt < CACHE_TTL_MS;
 
-const normalizeTimerState = (state?: Partial<CloudFocusTimerState> | null): CloudFocusTimerState => {
-  const mode = state?.mode === 'countup' ? 'countup' : 'countdown';
-  const initialSecondsRaw = Number(state?.initialSeconds);
-  const currentSecondsRaw = Number(state?.currentSeconds);
-
-  const initialSeconds =
-    Number.isFinite(initialSecondsRaw) && initialSecondsRaw > 0
-      ? Math.max(60, Math.min(2 * 60 * 60, Math.round(initialSecondsRaw)))
-      : DEFAULT_TIMER_STATE.initialSeconds;
-
-  let currentSeconds =
-    Number.isFinite(currentSecondsRaw) && currentSecondsRaw >= 0
-      ? Math.max(0, Math.min(24 * 60 * 60, Math.round(currentSecondsRaw)))
-      : mode === 'countdown'
-        ? initialSeconds
-        : 0;
-
-  if (mode === 'countdown') {
-    currentSeconds = Math.min(currentSeconds, initialSeconds);
-  }
-
-  const isActive = state?.isActive === true;
-  const startedAt = isActive && state?.startedAt ? String(state.startedAt) : null;
-
-  return {
-    mode,
-    initialSeconds,
-    currentSeconds,
-    isActive,
-    startedAt,
-    updatedAt: state?.updatedAt || null,
-  };
-};
-
 export const getCachedFocusTimerState = (
   userId: string | null | undefined
 ): CloudFocusTimerState | null => {
@@ -85,7 +39,7 @@ export const fetchFocusTimerState = async ({
   userId,
   force = false,
 }: FetchOptions): Promise<CloudFocusTimerState> => {
-  if (!userId) return DEFAULT_TIMER_STATE;
+  if (!userId) return DEFAULT_FOCUS_TIMER_STATE;
   if (!force && hasFreshCache(userId)) {
     return cachedState as CloudFocusTimerState;
   }
@@ -98,7 +52,7 @@ export const fetchFocusTimerState = async ({
 
   const request = apiGet<FocusTimerStateResponse>('/focus/timer-state')
     .then((result) => {
-      const next = normalizeTimerState(result.timerState || DEFAULT_TIMER_STATE);
+      const next = normalizeFocusTimerState(result.timerState || DEFAULT_FOCUS_TIMER_STATE);
       cachedState = next;
       cachedAt = Date.now();
       return next;
@@ -124,10 +78,10 @@ export const persistFocusTimerState = async (
   userId: string | null | undefined,
   nextState: CloudFocusTimerState
 ): Promise<CloudFocusTimerState> => {
-  if (!userId) return DEFAULT_TIMER_STATE;
-  const payload = normalizeTimerState(nextState);
+  if (!userId) return DEFAULT_FOCUS_TIMER_STATE;
+  const payload = normalizeFocusTimerState(nextState);
   const result = await apiPatch<FocusTimerStateResponse>('/focus/timer-state', payload);
-  const normalized = normalizeTimerState(result.timerState || payload);
+  const normalized = normalizeFocusTimerState(result.timerState || payload);
   cacheUserId = userId;
   cachedState = normalized;
   cachedAt = Date.now();
@@ -149,7 +103,7 @@ export const updateFocusTimerStateCache = (
 ) => {
   if (!userId || !state) return;
   cacheUserId = userId;
-  cachedState = normalizeTimerState(state);
+  cachedState = normalizeFocusTimerState(state);
   cachedAt = Date.now();
 };
 
@@ -161,4 +115,4 @@ export const clearFocusTimerStateCache = () => {
   inFlightPromise = null;
 };
 
-export const getDefaultFocusTimerState = (): CloudFocusTimerState => ({ ...DEFAULT_TIMER_STATE });
+export const getDefaultFocusTimerState = (): CloudFocusTimerState => ({ ...DEFAULT_FOCUS_TIMER_STATE });

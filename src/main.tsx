@@ -5,6 +5,10 @@ import ReactDOM from 'react-dom/client';
 // 也不给首屏塞几百 kB 的 latin 子集。曾经引过 9 个 @fontsource 文件，全仓没有一处
 // font-family 用到，已移除。
 import App from '@/app/App';
+import { initializeTheme } from '@/shared/ui/ThemeToggle';
+
+// 首帧之前把上次选的主题贴到 <html>，否则刷新会先闪一下浅色再变深色。
+initializeTheme();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

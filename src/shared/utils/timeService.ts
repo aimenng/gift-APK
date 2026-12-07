@@ -98,13 +98,16 @@ export const syncTime = async (): Promise<void> => {
         _timeOffset = serverMs - localMid;
         _synced = true;
 
-        console.log(
-          `[TimeSync] ✅ 校准成功 | 偏移: ${_timeOffset > 0 ? '+' : ''}${_timeOffset}ms | 来源: ${api.url}`
-        );
-        console.log(
-          `[TimeSync]    本地时间: ${dayjs().format('YYYY-MM-DD HH:mm:ss')}`,
-          `| 校准时间: ${dayjs(Date.now() + _timeOffset).format('YYYY-MM-DD HH:mm:ss')}`
-        );
+        // 成功校准只在开发环境打日志：生产里这两行对用户没用，只会污染控制台。
+        if (import.meta.env.DEV) {
+          console.info(
+            `[TimeSync] ✅ 校准成功 | 偏移: ${_timeOffset > 0 ? '+' : ''}${_timeOffset}ms | 来源: ${api.url}`
+          );
+          console.info(
+            `[TimeSync]    本地时间: ${dayjs().format('YYYY-MM-DD HH:mm:ss')}`,
+            `| 校准时间: ${dayjs(Date.now() + _timeOffset).format('YYYY-MM-DD HH:mm:ss')}`
+          );
+        }
         notifyListeners();
         return;
       } catch (err) {
@@ -134,15 +137,5 @@ export const getNow = (): dayjs.Dayjs => {
   return dayjs(Date.now() + _timeOffset);
 };
 
-/**
- * 获取校准后的当前日期字符串 (YYYY-MM-DD)
- */
-export const getTodayStr = (): string => {
-  return getNow().format('YYYY-MM-DD');
-};
-
-/** 是否已完成时间同步 */
 export const isSynced = (): boolean => _synced;
 
-/** 当前偏移量（毫秒） */
-export const getOffset = (): number => _timeOffset;

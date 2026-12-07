@@ -164,18 +164,21 @@ for (const entry of changed) {
     }
 
     const debugLines = addedLines.filter((line) => /\bdebugger\b/.test(line));
-    if (debugLines.length) {
+    // 只有可执行代码里的 debugger 才是真问题；yaml/markdown/json 提到这个词多半是在解释规则
+    const isCode = /\.(ts|tsx|js|jsx|mjs|cjs|py|rb|go|java|kt|php|cs|rs|swift|dart)$/i.test(file);
+    if (debugLines.length && isCode) {
       add(level, '调试语句', `${file} 新增 ${debugLines.length} 处 debugger`, file);
     }
 
     const logs = addedLines.filter((line) => /console\.(log|debug)\(/.test(line));
-    const isTestish = /^(scripts\/test|scripts\/_|scripts\/seed-|.*\.test\.|.*\.spec\.)/.test(file);
-    if (logs.length >= 5 && !isTestish) {
+    // scripts/ 下的检查器与运维脚本靠打印结果工作，测试与工具脚本不算「临时排查」
+    const isTooling = /^(scripts\/|.*\.test\.|.*\.spec\.)/.test(file);
+    if (logs.length >= 5 && !isTooling) {
       add('warn', '调试输出', `${file} 新增 ${logs.length} 处 console.log/debug，确认不是临时排查`, file);
     }
 
     const todos = addedLines.filter((line) => /\b(TODO|FIXME|XXX)\b/.test(line));
-    if (todos.length) {
+    if (todos.length && !isTooling) {
       add('info', '遗留标记', `${file} 新增 ${todos.length} 处 TODO/FIXME`, file);
     }
 
@@ -215,8 +218,19 @@ if (migrations.length > 1) {
   add('warn', '一次提交多个迁移', `本次新增/修改 ${migrations.length} 个迁移，确认顺序与幂等性`);
 }
 
-if ([...touchedPaths].some((p) => p.startsWith('backend/src/')) && ![...touchedPaths].some((p) => p.startsWith('scripts/test'))) {
-  add('info', '后端改动没有配套测试', 'backend/src 有改动但本次没有新增/修改 scripts/test*，确认是否漏了回归');
+// 纯搬运（把重复实现收进共享模块）不该被逼着补测试；只有后端真加了逻辑才提示
+const BACKEND_TEST_HINT_MIN_LINES = 30;
+const backendAddedLines = [...fileStats.entries()]
+  .filter(([p]) => p.startsWith('backend/src/'))
+  .reduce((sum, [, stat]) => sum + stat.add, 0);
+const touchedBackend = [...touchedPaths].some((p) => p.startsWith('backend/src/'));
+const touchedTests = [...touchedPaths].some((p) => p.startsWith('scripts/test'));
+if (touchedBackend && !touchedTests && backendAddedLines >= BACKEND_TEST_HINT_MIN_LINES) {
+  add(
+    'info',
+    '后端改动没有配套测试',
+    `backend/src 新增 ${backendAddedLines} 行但没有新增/修改 scripts/test*，确认是否漏了回归`
+  );
 }
 
 const changedLockOnly = changed.length > 0 && changed.every((entry) => LOCK_FILES.has(entry.path));

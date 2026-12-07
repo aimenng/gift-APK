@@ -41,6 +41,14 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      # 前端调了不存在的接口、后端留了没人用的路由 —— 都不会报错，只会在用户点下去时 404
+      - name: API contract check
+        run: npm run check:api
+
+      # 孤儿模块、没人用的导出、遗留 debugger/console.log
+      - name: Dead code check
+        run: npm run check:dead
+
       - name: Text encoding check
         run: npm run check:text-encoding
 

@@ -20,6 +20,12 @@ import {
   persistFocusTimerState,
   updateFocusTimerStateCache,
 } from '@/features/focus/focusTimerStateCache';
+import {
+  TIMER_MAX_CURRENT_SECONDS,
+  TIMER_MAX_SECONDS,
+  TIMER_MIN_SECONDS,
+  normalizeFocusTimerState,
+} from '@/features/focus/timerState';
 
 type TimerMode = 'countdown' | 'countup';
 
@@ -42,9 +48,6 @@ interface CompleteFocusStatsResponse {
 }
 
 const CIRCLE_LENGTH = 283;
-const TIMER_MIN_SECONDS = 60;
-const TIMER_MAX_SECONDS = 2 * 60 * 60;
-const TIMER_MAX_CURRENT_SECONDS = 24 * 60 * 60;
 const EMPTY_STATS: TimerStats = {
   todayFocusTime: 0,
   todaySessions: 0,
@@ -63,40 +66,6 @@ const normalizeStats = (stats?: Partial<CloudFocusStats> | null): TimerStats => 
     todaySessions: toNum(stats?.todaySessions),
     streak: toNum(stats?.streak),
     totalSessions: toNum(stats?.totalSessions),
-  };
-};
-
-const normalizeTimerState = (state?: Partial<CloudFocusTimerState> | null): CloudFocusTimerState => {
-  const mode: TimerMode = state?.mode === 'countup' ? 'countup' : 'countdown';
-  const initialSecondsRaw = Number(state?.initialSeconds);
-  const currentSecondsRaw = Number(state?.currentSeconds);
-
-  const initialSeconds =
-    Number.isFinite(initialSecondsRaw) && initialSecondsRaw > 0
-      ? Math.max(TIMER_MIN_SECONDS, Math.min(TIMER_MAX_SECONDS, Math.round(initialSecondsRaw)))
-      : 25 * 60;
-
-  let currentSeconds =
-    Number.isFinite(currentSecondsRaw) && currentSecondsRaw >= 0
-      ? Math.max(0, Math.min(TIMER_MAX_CURRENT_SECONDS, Math.round(currentSecondsRaw)))
-      : mode === 'countdown'
-        ? initialSeconds
-        : 0;
-
-  if (mode === 'countdown') {
-    currentSeconds = Math.min(currentSeconds, initialSeconds);
-  }
-
-  const isActive = state?.isActive === true;
-  const startedAt = isActive && state?.startedAt ? String(state.startedAt) : null;
-
-  return {
-    mode,
-    initialSeconds,
-    currentSeconds,
-    isActive,
-    startedAt,
-    updatedAt: state?.updatedAt || null,
   };
 };
 
@@ -141,7 +110,7 @@ export const FocusPage: React.FC = () => {
   const { currentUser } = useAuth();
 
   const [timerState, setTimerState] = useState<CloudFocusTimerState>(() =>
-    normalizeTimerState(getDefaultFocusTimerState())
+    normalizeFocusTimerState(getDefaultFocusTimerState())
   );
   const [clockStyle, setClockStyle] = useState<'ring' | 'digital' | 'minimal'>('ring');
   const [colorTheme, setColorTheme] = useState(COLOR_THEMES[0]);
@@ -195,7 +164,7 @@ export const FocusPage: React.FC = () => {
 
   const persistTimerState = useCallback(
     async (next: CloudFocusTimerState, options: { silent?: boolean } = {}) => {
-      const normalized = normalizeTimerState(next);
+      const normalized = normalizeFocusTimerState(next);
       setTimerState(normalized);
 
       if (!currentUser?.id) {
@@ -292,7 +261,7 @@ export const FocusPage: React.FC = () => {
 
     const loadCloudTimerState = async () => {
       if (!currentUser?.id) {
-        setTimerState(normalizeTimerState(getDefaultFocusTimerState()));
+        setTimerState(normalizeFocusTimerState(getDefaultFocusTimerState()));
         setTimerStateError('请先登录后使用云端计时同步');
         return;
       }
@@ -300,7 +269,7 @@ export const FocusPage: React.FC = () => {
       const userId = currentUser.id;
       const cached = getCachedFocusTimerState(userId);
       if (cached) {
-        setTimerState(normalizeTimerState(cached));
+        setTimerState(normalizeFocusTimerState(cached));
       }
 
       setTimerStateLoading(!cached);
@@ -308,13 +277,13 @@ export const FocusPage: React.FC = () => {
       try {
         const latest = await fetchFocusTimerState({ userId, force: Boolean(cached) });
         if (cancelled) return;
-        setTimerState(normalizeTimerState(latest));
+        setTimerState(normalizeFocusTimerState(latest));
       } catch (error: any) {
         if (cancelled) return;
         console.error('Failed to load focus timer state:', error);
         if (!cached) {
           setTimerStateError(mapFocusTimerErrorMessage(error, '加载计时状态失败'));
-          setTimerState(normalizeTimerState(getDefaultFocusTimerState()));
+          setTimerState(normalizeFocusTimerState(getDefaultFocusTimerState()));
         }
       } finally {
         if (!cancelled) {

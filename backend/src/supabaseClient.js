@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { config, requireConfig } from './config.js';
+import { sleep } from './asyncUtil.js';
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const withTimeout = (promise, timeoutMs, timeoutMessage) =>
   new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs);

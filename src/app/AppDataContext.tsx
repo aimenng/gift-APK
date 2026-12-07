@@ -1,3 +1,4 @@
+import { normalizeInviteCodeInput } from '@/shared/utils/inviteCode';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import { Memory, AnniversaryEvent, YearStat } from '@/shared/types';
@@ -108,14 +109,6 @@ const CLOUD_SYNC_INTERVAL_CONNECTED_MS = 45_000;
 const CLOUD_SYNC_INTERVAL_DISCONNECTED_MS = 20_000;
 const CLOUD_MEMORY_BATCH_PAYLOAD_SOFT_LIMIT = 8 * 1024 * 1024;
 const CLOUD_MEMORY_BATCH_MAX_ITEMS_PER_REQUEST = 4;
-const normalizeInviteCodeInput = (value: string): string =>
-  String(value || '')
-    .toUpperCase()
-    .replace(/\s+/g, '')
-    .replace(/_/g, '-')
-    .replace(/[^A-Z0-9-]/g, '')
-    .slice(0, 24);
-
 const createLocalMemory = (newMemory: Omit<Memory, 'id' | 'rotation'>): Memory => ({
   ...newMemory,
   id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
@@ -845,10 +838,6 @@ export const calculateDaysTogether = (startDate: string): number => {
   const start = dayjs(startDate).startOf('day');
   const today = getNow().startOf('day');
   return today.diff(start, 'day');
-};
-
-export const calculateDateDiff = (targetDate: string): number => {
-  return calculateNextOccurrence(targetDate);
 };
 
 

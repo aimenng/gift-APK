@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { fireAndForget, sleep } from '../asyncUtil.js';
 import bcrypt from 'bcryptjs';
 import { requireAuth, signToken } from '../auth.js';
 import { mapUser } from '../mappers.js';
@@ -48,8 +49,6 @@ const RESET_CODE_RESPONSE_MESSAGE = '如果邮箱已注册，验证码将发送�
 const VERIFY_CODE_FAILED_MESSAGE = '验证码错误或已失效，请重新发送验证码。';
 const TOO_FREQUENT_MESSAGE = '请求过于频繁，请稍后重试。';
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
 const waitForUniformLatency = async (startedAt) => {
   const elapsed = Date.now() - startedAt;
   if (elapsed >= AUTH_MIN_LATENCY_MS) return;
@@ -84,16 +83,6 @@ const consumeVerificationAttempt = async (verificationId) => {
   const attempts = Number.parseInt(String(data ?? ''), 10);
   if (!Number.isFinite(attempts)) return false;
   return attempts <= MAX_VERIFY_ATTEMPTS;
-};
-
-const fireAndForget = (task, label) => {
-  try {
-    Promise.resolve(task).catch((error) => {
-      console.error(`[${label}]`, error?.message || error);
-    });
-  } catch (error) {
-    console.error(`[${label}]`, error?.message || error);
-  }
 };
 
 /**
