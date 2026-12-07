@@ -26,15 +26,38 @@ const notifyListeners = () => {
 };
 
 /**
- * 从多个公共时间API获取准确时间，计算偏移量
+ * 从多个时间源获取准确时间，计算偏移量
  * 采用 request-midpoint 算法减少网络延迟误差
+ *
+ * 第一个来源是「我们自己的后端 /api/health」：同源、必然可达、不吃第三方限流。
+ * 公共时间 API 经常被墙或限流（worldtimeapi / timeapi.io 都挂），
+ * 而纪念日倒计时完全依赖时钟，不能指望它们。
  */
+const getBackendHealthUrl = (): string => {
+  const isNative =
+    typeof window !== 'undefined' &&
+    Boolean((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
+  if (isNative) {
+    const mobileBase =
+      (import.meta.env.VITE_API_BASE_URL_MOBILE as string | undefined) ||
+      (import.meta.env.VITE_API_BASE_URL as string | undefined) ||
+      'http://10.0.2.2:8787/api';
+    return `${mobileBase}/health`;
+  }
+  const webBase = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '/api';
+  return `${webBase}/health`;
+};
+
 export const syncTime = async (): Promise<void> => {
   // 避免重复请求
   if (_syncPromise) return _syncPromise;
 
   _syncPromise = (async () => {
     const apis = [
+      {
+        url: getBackendHealthUrl(),
+        parse: (json: any) => new Date(json.time).getTime(),
+      },
       {
         url: 'https://worldtimeapi.org/api/ip',
         parse: (json: any) => new Date(json.datetime).getTime(),
