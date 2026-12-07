@@ -151,20 +151,25 @@ for (const entry of changed) {
   // 审查器自己的源码里必然出现这些规则的字面量（"debugger"、乱码样本、TODO 关键字），
   // 自扫只会制造误报 —— 内容类规则跳过自身，但密钥/生成物/敏感文件类照旧生效。
   if (!SELF_SCAN_EXEMPT.has(file)) {
+    // 文档会把「debugger」「锟斤拷」当成被解释的对象写进正文，按阻断处理只会逼人改措辞，
+    // 所以文档里的内容类命中一律降为提示，代码里照旧阻断。
+    const isDoc = /\.(md|mdx|txt)$/i.test(file);
+    const level = isDoc ? 'info' : 'block';
+
     if (/[\uFFFD]/.test(scanTarget)) {
-      add('block', '编码损坏', `${file} 新增行里有 U+FFFD 替换字符（通常是 GBK/UTF-8 不匹配）`, file);
+      add(level, '编码损坏', `${file} 新增行里有 U+FFFD 替换字符（通常是 GBK/UTF-8 不匹配）`, file);
     }
     if (/锟斤拷|烫烫烫|屯屯屯/.test(scanTarget)) {
-      add('block', '编码损坏', `${file} 新增行里有典型 GBK 乱码（锟斤拷/烫烫烫）`, file);
+      add(level, '编码损坏', `${file} 新增行里有典型 GBK 乱码（锟斤拷/烫烫烫）`, file);
     }
 
     const debugLines = addedLines.filter((line) => /\bdebugger\b/.test(line));
     if (debugLines.length) {
-      add('block', '调试语句', `${file} 新增 ${debugLines.length} 处 debugger`, file);
+      add(level, '调试语句', `${file} 新增 ${debugLines.length} 处 debugger`, file);
     }
 
     const logs = addedLines.filter((line) => /console\.(log|debug)\(/.test(line));
-    const isTestish = /^(scripts\/test|scripts\/_|.*\.test\.|.*\.spec\.)/.test(file);
+    const isTestish = /^(scripts\/test|scripts\/_|scripts\/seed-|.*\.test\.|.*\.spec\.)/.test(file);
     if (logs.length >= 5 && !isTestish) {
       add('warn', '调试输出', `${file} 新增 ${logs.length} 处 console.log/debug，确认不是临时排查`, file);
     }
