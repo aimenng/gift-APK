@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from './types';
 import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from './utils/apiClient';
-import { clearAuthToken, getAuthToken, setAuthToken } from './utils/authToken';
+import { clearAuthToken, getAuthToken, onAuthTokenChange, setAuthToken } from './utils/authToken';
 import { cancelCloudWarmup, warmupCloudDataByPriority } from './utils/dataWarmup';
 import { clearFocusStatsCache } from './utils/focusStatsCache';
 import { clearFocusTimerStateCache } from './utils/focusTimerStateCache';
@@ -72,6 +72,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [allNotifications, setAllNotifications] = useState<Notification[]>([]);
   const [lastError, setLastError] = useState<string | null>(null);
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
+  // 上次成功拿到 /auth/me 的时间：切标签页/联网恢复时的静默刷新用它做节流，
+  // 避免用户来回切窗口就把接口打成轮询。
+  const lastRefreshAtRef = useRef(0);
 
   const notifications = useMemo(
     () =>
@@ -106,11 +109,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
+      // 移动网络下 5xx / 超时是最常见的抖动，一次失败就放弃会让用户以为「登录掉了」。
+      // GET 本身在 apiClient 里已经重试过一轮，这里再补两档长退避。
+      const retryDelaysMs = [400, 1200];
+
+      const fetchSnapshot = async () => {
+        for (let attempt = 0; ; attempt += 1) {
+          try {
+            const [me, notificationsResult] = await Promise.all([
+              apiGet<{ user: User; partner: User | null }>('/auth/me'),
+              apiGet<{ notifications: Notification[] }>('/notifications?limit=200'),
+            ]);
+            return { me, notificationsResult };
+          } catch (error) {
+            const isTransient =
+              error instanceof ApiError &&
+              [408, 425, 500, 502, 503, 504].includes(error.status);
+            if (!isTransient || attempt >= retryDelaysMs.length) throw error;
+            await sleep(retryDelaysMs[attempt]);
+          }
+        }
+      };
+
       try {
-        const [me, notificationsResult] = await Promise.all([
-          apiGet<{ user: User; partner: User | null }>('/auth/me'),
-          apiGet<{ notifications: Notification[] }>('/notifications?limit=200'),
-        ]);
+        const { me, notificationsResult } = await fetchSnapshot();
 
         const nextUsers: User[] = me.partner ? [me.user, me.partner] : [me.user];
         setUsers(nextUsers);
@@ -118,12 +140,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setPartner(me.partner);
         setAllNotifications(notificationsResult.notifications || []);
         setLastError(null);
+        lastRefreshAtRef.current = Date.now();
         warmupCloudDataByPriority(me.user.id, me.partner?.id || null);
       } catch (error) {
         console.error('Failed to refresh auth data:', error);
         if (error instanceof ApiError && error.status === 401) {
           clearAuthToken();
           resetAuthState();
+          lastRefreshAtRef.current = 0;
         }
       }
     })().finally(() => {
@@ -142,6 +166,52 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [refreshAuthData]);
 
   /**
+   * 跨标签页登录态：A 标签登录/退出后，B 标签必须跟着走，否则会看到
+   * 「界面上是旧账号、请求却带新 token」的错乱。
+   * storage 事件只在其它标签页触发，本页自己登录不会二次刷新。
+   */
+  useEffect(() => {
+    return onAuthTokenChange(() => {
+      lastRefreshAtRef.current = 0;
+      void refreshAuthData();
+    });
+  }, [refreshAuthData]);
+
+  /**
+   * 回到前台 / 网络恢复时静默刷新一次：伴侣换了头像、刚刚接受了绑定、
+   * 或另一台设备发了「想你了」，这些状态不会自己飞到这个设备上。
+   * 15s 节流 + 文档可见才刷，避免把标签页切换变成接口轮询。
+   */
+  useEffect(() => {
+    const AUTO_REFRESH_MIN_INTERVAL_MS = 15_000;
+    const AUTO_REFRESH_POLL_MS = 60_000;
+
+    const refreshIfStale = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (!getAuthToken()) return;
+      if (Date.now() - lastRefreshAtRef.current < AUTO_REFRESH_MIN_INTERVAL_MS) return;
+      void refreshAuthData();
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') refreshIfStale();
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', refreshIfStale);
+    window.addEventListener('online', refreshIfStale);
+    const pollTimer = window.setInterval(refreshIfStale, AUTO_REFRESH_POLL_MS);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', refreshIfStale);
+      window.removeEventListener('online', refreshIfStale);
+      window.clearInterval(pollTimer);
+    };
+  }, [refreshAuthData]);
+
+
+  /**
    * Local-only check: returns true when `email` matches a user already loaded
    * into the auth state (current user or their partner).  This does NOT query
    * the backend, so it cannot detect emails registered by other accounts.
@@ -154,6 +224,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCurrentUser(result.user);
     setPartner(result.partner);
     setUsers(result.partner ? [result.user, result.partner] : [result.user]);
+    lastRefreshAtRef.current = Date.now();
     warmupCloudDataByPriority(result.user.id, result.partner?.id || null);
     triggerSessionSync();
     if (!result.user?.invitationCode) {
@@ -286,6 +357,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     clearAuthToken();
     setLastError(null);
     resetAuthState();
+    lastRefreshAtRef.current = 0;
     triggerSessionSync();
   };
 
@@ -295,6 +367,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const result = await apiPatch<{ user: User }>('/auth/profile', updates);
       setCurrentUser(result.user);
+      lastRefreshAtRef.current = Date.now();
       setUsers((prev) => {
         const exists = prev.some((u) => u.id === result.user.id);
         if (!exists) return [...prev, result.user];

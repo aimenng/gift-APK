@@ -1,17 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import { Heart } from 'lucide-react';
 import { Layout } from './components/Layout';
 import { BottomNav } from './components/BottomNav';
 import { LandingPage } from './pages/Landing';
-import { ConnectionPage } from './pages/Connection';
-import { TimelinePage } from './pages/Timeline';
-import { FocusPage } from './pages/Focus';
-import { AnniversaryPage } from './pages/Anniversary';
-import { ProfilePage } from './pages/Profile';
-import { AuthPage } from './pages/Auth';
-import { EditProfilePage } from './pages/EditProfile';
+import { CuteLoadingScreen } from './components/CuteLoadingScreen';
 import { View } from './types';
 import { AppProvider } from './context';
 import { AuthProvider } from './authContext';
@@ -21,10 +15,50 @@ import { ToastProvider } from './components/Toast';
 import { syncTime } from './utils/timeService';
 import { archiveLegacyLocalDataOnce } from './utils/cloudStorageCleanup';
 
+/**
+ * 首屏只留落地页；其余页面按需下载。
+ *
+ * 之前 8 个页面全部在入口 import，任何一个人（哪怕是第一次打开封面、还没登录）
+ * 都要先付整包的下载与解析成本。拆开之后，封面能更早出图，登录后进时间轴时
+ * 才去取那部分代码——落地页到时间轴之间隔着「登录」这一次交互，足够把包取回来。
+ */
+const TimelinePage = React.lazy(() =>
+  import('./pages/Timeline').then((m) => ({ default: m.TimelinePage }))
+);
+const ConnectionPage = React.lazy(() =>
+  import('./pages/Connection').then((m) => ({ default: m.ConnectionPage }))
+);
+const FocusPage = React.lazy(() => import('./pages/Focus').then((m) => ({ default: m.FocusPage })));
+const AnniversaryPage = React.lazy(() =>
+  import('./pages/Anniversary').then((m) => ({ default: m.AnniversaryPage }))
+);
+const ProfilePage = React.lazy(() =>
+  import('./pages/Profile').then((m) => ({ default: m.ProfilePage }))
+);
+const AuthPage = React.lazy(() => import('./pages/Auth').then((m) => ({ default: m.AuthPage })));
+const EditProfilePage = React.lazy(() =>
+  import('./pages/EditProfile').then((m) => ({ default: m.EditProfilePage }))
+);
+
+/** 空闲时预取下一步最可能用到的页面，让点击到渲染之间没有白屏。 */
+const prefetchLikelyNextPages = () => {
+  const load = () => {
+    void import('./pages/Auth');
+    void import('./pages/Timeline');
+  };
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(load, { timeout: 2500 });
+    return;
+  }
+  window.setTimeout(load, 1200);
+};
+
 type BootSplashState = 'visible' | 'hiding' | 'hidden';
 
-const BOOT_SPLASH_VISIBLE_MS = 880;
-const BOOT_SPLASH_FADE_MS = 360;
+// 遮罩的职责是盖住「首帧到可用」的空档，不是表演。原先 880ms + 360ms 约 1.24s，
+// 在已经把首屏包拆小之后显得过长；缩到 0.52s + 0.32s，并允许点一下直接跳过。
+const BOOT_SPLASH_VISIBLE_MS = 520;
+const BOOT_SPLASH_FADE_MS = 320;
 
 const StartupTransition: React.FC<{ state: Exclude<BootSplashState, 'hidden'> }> = ({ state }) => (
   <div
@@ -158,7 +192,9 @@ const AppContent: React.FC = () => {
         className={transitioning ? 'page-transition-exit' : 'page-transition-enter'}
         style={{ display: 'contents' }}
       >
-        {renderView()}
+        <Suspense fallback={<CuteLoadingScreen show text="正在打开你们的小世界..." />}>
+          {renderView()}
+        </Suspense>
       </div>
       {showNav && <BottomNav currentView={currentView} onChangeView={navigateTo} />}
     </Layout>
@@ -177,22 +213,35 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const visibleMs = prefersReducedMotion ? 280 : BOOT_SPLASH_VISIBLE_MS;
-    const fadeMs = prefersReducedMotion ? 140 : BOOT_SPLASH_FADE_MS;
+    const visibleMs = prefersReducedMotion ? 240 : BOOT_SPLASH_VISIBLE_MS;
+    const fadeMs = prefersReducedMotion ? 120 : BOOT_SPLASH_FADE_MS;
 
-    const fadeTimer = window.setTimeout(() => {
-      setBootSplashState('hiding');
-    }, visibleMs);
+    const beginHide = () => setBootSplashState((prev) => (prev === 'visible' ? 'hiding' : prev));
 
+    const fadeTimer = window.setTimeout(beginHide, visibleMs);
     const hideTimer = window.setTimeout(() => {
       setBootSplashState('hidden');
     }, visibleMs + fadeMs);
 
+    // 急着用的人点一下就走——遮罩不该拦住任何操作。
+    const skip = () => {
+      beginHide();
+      window.setTimeout(() => setBootSplashState('hidden'), fadeMs);
+    };
+    window.addEventListener('pointerdown', skip, { once: true, passive: true });
+    window.addEventListener('keydown', skip, { once: true });
+
     return () => {
       window.clearTimeout(fadeTimer);
       window.clearTimeout(hideTimer);
+      window.removeEventListener('pointerdown', skip);
+      window.removeEventListener('keydown', skip);
     };
   }, []);
+
+  useEffect(() => {
+    if (bootSplashState === 'hidden') prefetchLikelyNextPages();
+  }, [bootSplashState]);
 
   return (
     <ErrorBoundary>
