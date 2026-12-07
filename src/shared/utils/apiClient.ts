@@ -1,3 +1,4 @@
+import { sleep } from '@/shared/utils/sleep';
 import { getAuthToken } from '@/shared/utils/authToken';
 
 const isNativePlatform =
@@ -54,8 +55,6 @@ export class ApiError extends Error {
     this.details = details;
   }
 }
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const buildHeaders = (hasBody: boolean): HeadersInit => {
   const token = getAuthToken();

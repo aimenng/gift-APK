@@ -1,3 +1,4 @@
+import { addDays, toDateKey } from '@/shared/utils/dateKey';
 import React, { useEffect, useState, useCallback } from 'react';
 import { Smile, Meh, Frown, Heart, Zap, X, ChevronLeft, ChevronRight, Trash2, HeartHandshake, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -27,13 +28,6 @@ const CARE_MOOD_INFO = {
   color: 'text-rose-500',
   bg: 'bg-rose-50 dark:bg-rose-900/20',
   activeBg: 'bg-rose-100 ring-2 ring-rose-300 dark:bg-rose-900/40',
-};
-
-const toDateKey = (d: Date) => {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
 };
 
 export const DailyMoodModal: React.FC<DailyMoodModalProps> = ({ isOpen, onClose }) => {
@@ -120,9 +114,7 @@ export const DailyMoodModal: React.FC<DailyMoodModalProps> = ({ isOpen, onClose 
   };
 
   const shiftDate = (delta: number) => {
-    const d = new Date(selectedDate);
-    d.setDate(d.getDate() + delta);
-    setSelectedDate(d);
+    setSelectedDate(addDays(selectedDate, delta));
   };
 
   if (!isOpen) return null;

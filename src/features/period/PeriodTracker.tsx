@@ -1,3 +1,4 @@
+import { toDateKey } from '@/shared/utils/dateKey';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -92,13 +93,6 @@ const MOODS = [
     dotColor: 'bg-purple-500',
   },
 ];
-
-const toDateKey = (date: Date) => {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-};
 
 const isFutureDate = (date: Date) => {
   // Use the network-calibrated clock so this agrees with the anniversary pages, which

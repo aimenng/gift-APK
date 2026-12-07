@@ -1,3 +1,4 @@
+import { sleep } from '@/shared/utils/sleep';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from '@/shared/types';
 import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from '@/shared/utils/apiClient';
@@ -67,8 +68,6 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [users, setUsers] = useState<User[]>([]);

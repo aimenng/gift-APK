@@ -2,45 +2,6 @@
  * Date validation utilities
  */
 
-// Validate date format (YYYY-MM-DD)
-export const isValidDateFormat = (dateStr: string): boolean => {
-    if (!dateStr) return false;
-
-    // Check format YYYY-MM-DD
-    const dateRegex = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
-    if (!dateRegex.test(dateStr)) return false;
-
-    // Parse and validate the actual date
-    const [year, month, day] = dateStr.split('-').map(Number);
-
-    // Year should be 4 digits (1900-2100 is reasonable range)
-    if (year < 1900 || year > 2100) return false;
-
-    // Check if the date is actually valid (handles Feb 30, etc.)
-    const date = new Date(year, month - 1, day);
-    return date.getFullYear() === year &&
-        date.getMonth() === month - 1 &&
-        date.getDate() === day;
-};
-
-// Format date string to ensure proper format
-export const formatDateForInput = (dateStr: string): string => {
-    if (!dateStr) return '';
-
-    // If already in correct format, return as is
-    if (isValidDateFormat(dateStr)) return dateStr;
-
-    // Try to parse and format
-    const date = new Date(dateStr);
-    if (isNaN(date.getTime())) return '';
-
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-
-    return `${year}-${month}-${day}`;
-};
-
 // Get validation error message for date
 export const getDateValidationError = (dateStr: string): string | null => {
     if (!dateStr) return '请输入日期';

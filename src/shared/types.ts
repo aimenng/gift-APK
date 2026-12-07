@@ -35,11 +35,6 @@ export interface ContentAuthor {
   gender?: 'male' | 'female';
 }
 
-export interface AuthState {
-  currentUser: User | null;
-  users: User[];
-}
-
 export interface Memory {
   id: string;
   title: string;
@@ -57,8 +52,6 @@ export interface YearStat {
 }
 
 export type EventType = string;
-
-export const DEFAULT_EVENT_TYPES = ['纪念日', '生日', '旅行', '节日', '其他'] as const;
 
 export interface AnniversaryEvent {
   id: string;

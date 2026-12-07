@@ -1,3 +1,4 @@
+import { normalizeInviteCodeInput } from '@/shared/utils/inviteCode';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
@@ -50,15 +51,7 @@ export const ConnectionPage: React.FC<ConnectionProps> = ({ onComplete, onLogin,
   const [loadingText, setLoadingText] = useState('正在处理中...');
   const [showDisconnectConfirm, setShowDisconnectConfirm] = useState(false);
 
-  const normalizeInviteCodeInput = (value: string) =>
-    value
-      .toUpperCase()
-      .replace(/\s+/g, '')
-      .replace(/_/g, '-')
-      .replace(/[^A-Z0-9-]/g, '')
-      .slice(0, 24);
-
-  const displayInviteCode = currentUser?.invitationCode || appInviteCode;
+    const displayInviteCode = currentUser?.invitationCode || appInviteCode;
   const inviteCodeReady = !currentUser || Boolean(displayInviteCode);
   const normalizedInviteCodeInput = normalizeInviteCodeInput(inviteCodeInput);
 

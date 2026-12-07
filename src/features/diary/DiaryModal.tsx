@@ -1,5 +1,6 @@
+import { addDays, toDateKey } from '@/shared/utils/dateKey';
 import React, { useEffect, useState, useCallback } from 'react';
-import { BookHeart, Lock, Unlock, Plus, Trash2, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { BookHeart, Lock, Unlock, Plus, Trash2, X, ChevronLeft, ChevronRight, Pencil, Check } from 'lucide-react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiGet, apiPost, apiPatch, apiDelete } from '@/shared/utils/apiClient';
 import { useToast } from '@/shared/ui/Toast';
@@ -13,13 +14,6 @@ interface DiaryModalProps {
 
 const MOOD_OPTIONS = ['开心', '平静', '难过', '焦虑', '生气', ''];
 
-const toDateKey = (d: Date) => {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-};
-
 export const DiaryModal: React.FC<DiaryModalProps> = ({ isOpen, onClose }) => {
   const { currentUser, partner } = useAuth();
   const { showToast } = useToast();
@@ -30,6 +24,7 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ isOpen, onClose }) => {
   const [content, setContent] = useState('');
   const [mood, setMood] = useState('');
   const [isPrivate, setIsPrivate] = useState(true);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const dateKey = toDateKey(selectedDate);
   const dayEntries = entries.filter((e) => e.date === dateKey);
@@ -51,6 +46,13 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ isOpen, onClose }) => {
     if (isOpen) loadEntries();
   }, [isOpen, loadEntries]);
 
+  const resetComposer = () => {
+    setContent('');
+    setMood('');
+    setIsPrivate(true);
+    setEditingId(null);
+  };
+
   const handleSave = async () => {
     if (!content.trim()) {
       showToast('请输入日记内容', 'error');
@@ -58,16 +60,26 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ isOpen, onClose }) => {
     }
     setSaving(true);
     try {
-      await apiPost('/diary', {
-        content: content.trim(),
-        mood: mood || null,
-        date: dateKey,
-        isPrivate,
-      });
-      setContent('');
-      setMood('');
-      await loadEntries();
-      showToast('日记已保存', 'success');
+      if (editingId) {
+        const result = await apiPatch<{ entry: DiaryEntry }>(`/diary/${editingId}`, {
+          content: content.trim(),
+          mood: mood || null,
+          isPrivate,
+        });
+        const updated = result.entry;
+        setEntries((prev) => prev.map((e) => (e.id === editingId ? updated : e)));
+        showToast('已保存修改', 'success');
+      } else {
+        await apiPost('/diary', {
+          content: content.trim(),
+          mood: mood || null,
+          date: dateKey,
+          isPrivate,
+        });
+        await loadEntries();
+        showToast('日记已保存', 'success');
+      }
+      resetComposer();
     } catch (err) {
       showToast(err instanceof Error ? err.message : '保存失败', 'error');
     } finally {
@@ -75,10 +87,19 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ isOpen, onClose }) => {
     }
   };
 
+  const startEdit = (entry: DiaryEntry) => {
+    setEditingId(entry.id);
+    setContent(entry.content);
+    setMood(entry.mood || '');
+    setIsPrivate(entry.isPrivate !== false);
+    if (entry.date !== dateKey) setSelectedDate(new Date(`${entry.date}T00:00:00`));
+  };
+
   const handleDelete = async (id: string) => {
     try {
       await apiDelete(`/diary/${id}`);
       setEntries((prev) => prev.filter((e) => e.id !== id));
+      if (editingId === id) resetComposer();
       showToast('已删除', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : '删除失败', 'error');
@@ -86,9 +107,7 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ isOpen, onClose }) => {
   };
 
   const shiftDate = (delta: number) => {
-    const d = new Date(selectedDate);
-    d.setDate(d.getDate() + delta);
-    setSelectedDate(d);
+    setSelectedDate(addDays(selectedDate, delta));
   };
 
   if (!isOpen) return null;
@@ -136,7 +155,9 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ isOpen, onClose }) => {
           {dayEntries.map((entry) => (
             <div
               key={entry.id}
-              className="rounded-2xl p-4 bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)] relative"
+              className={`rounded-2xl p-4 bg-[var(--eye-bg-secondary)] border relative ${
+                editingId === entry.id ? 'border-primary ring-1 ring-primary/30' : 'border-[var(--eye-border)]'
+              }`}
             >
               <div className="flex items-start justify-between mb-2">
                 <div className="flex items-center gap-2">
@@ -151,12 +172,22 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ isOpen, onClose }) => {
                   </span>
                 </div>
                 {entry.userId === currentUser?.id && (
-                  <button
-                    onClick={() => handleDelete(entry.id)}
-                    className="p-1 rounded-full hover:bg-red-50 dark:hover:bg-red-900/20"
-                  >
-                    <Trash2 className="w-3.5 h-3.5 text-red-400" />
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => startEdit(entry)}
+                      aria-label="编辑这篇日记"
+                      className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10"
+                    >
+                      <Pencil className="w-3.5 h-3.5 text-[var(--eye-text-secondary)]" />
+                    </button>
+                    <button
+                      onClick={() => handleDelete(entry.id)}
+                      aria-label="删除这篇日记"
+                      className="p-1 rounded-full hover:bg-red-50 dark:hover:bg-red-900/20"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 text-red-400" />
+                    </button>
+                  </div>
                 )}
               </div>
               <p className="text-sm text-[var(--eye-text-primary)] whitespace-pre-wrap leading-relaxed">
@@ -172,7 +203,7 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ isOpen, onClose }) => {
             <textarea
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              placeholder="写下今天的心情..."
+              placeholder={editingId ? '修改这篇日记…' : '写下今天的心情...'}
               maxLength={10000}
               className="w-full min-h-[80px] rounded-xl p-3 text-sm bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)] text-[var(--eye-text-primary)] placeholder:text-[var(--eye-text-secondary)] resize-none focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
@@ -201,13 +232,21 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ isOpen, onClose }) => {
                 {isPrivate ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
                 {isPrivate ? '仅自己可见' : '共享给对方'}
               </button>
+              {editingId && (
+                <button
+                  onClick={resetComposer}
+                  className="ml-auto px-3 py-1.5 rounded-full text-xs font-medium bg-[var(--eye-bg-secondary)] text-[var(--eye-text-secondary)] border border-[var(--eye-border)] active:scale-95 transition-all"
+                >
+                  取消
+                </button>
+              )}
               <button
                 onClick={handleSave}
                 disabled={saving || !content.trim()}
-                className="ml-auto flex items-center gap-1 px-4 py-1.5 rounded-full text-xs font-bold bg-primary text-white disabled:opacity-50 active:scale-95 transition-all"
+                className={`${editingId ? '' : 'ml-auto'} flex items-center gap-1 px-4 py-1.5 rounded-full text-xs font-bold bg-primary text-white disabled:opacity-50 active:scale-95 transition-all`}
               >
-                <Plus className="w-3.5 h-3.5" />
-                保存
+                {editingId ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                {editingId ? '保存修改' : '保存'}
               </button>
             </div>
           </div>

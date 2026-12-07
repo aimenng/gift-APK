@@ -15,6 +15,8 @@
     "preview": "vite preview",
     "check:text-encoding": "node scripts/check-text-encoding.mjs",
     "check:native-env": "node scripts/check-native-env.mjs",
+    "check:api": "node scripts/check-api-contract.mjs",
+    "check:dead": "node scripts/check-dead-code.mjs",
     "test:unit": "node scripts/test-focus-pending-sessions.mjs && node scripts/test-memory-pagination.mjs && node scripts/test-couple-privacy.mjs && node scripts/test-link-preview.mjs && node scripts/test-avatar-url.mjs",
     "test:integration": "node scripts/test-auth-enumeration.mjs && node scripts/test-couple-features.mjs && node scripts/test-push.mjs && node scripts/test-push-disabled.mjs",
     "check:secrets": "node scripts/scan-tracked-secrets.cjs",
