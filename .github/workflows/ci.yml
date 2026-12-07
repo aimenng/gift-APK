@@ -38,6 +38,11 @@ jobs:
           done < <(find backend/src api -name '*.js')
           exit "$fail"
 
+      # 后端是 JS：export { x } from '...' 只对外暴露、不在本模块绑定 x，
+      # 模块内部再调用 x 就是 ReferenceError —— 构建和类型检查都发现不了
+      - name: Backend undefined identifiers
+        run: npm run check:undefined
+
       - name: Unit tests
         run: npm test
 

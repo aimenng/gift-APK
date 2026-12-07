@@ -51,7 +51,11 @@ export const memoryCreateRecent = new Map();
 export const eventCreateInFlight = new Map();
 export const eventCreateRecent = new Map();
 
-export { fireAndForget } from '../asyncUtil.js';
+// 注意：`export { x } from '...'` 只对外暴露，不在本模块作用域里绑定 x。
+// 本文件内部（第 762 行附近）也要调用 fireAndForget，所以必须先 import 再 re-export。
+import { fireAndForget } from '../asyncUtil.js';
+
+export { fireAndForget };
 
 export const isPendingBindingConflict = (error) => {
   const code = String(error?.code || '');
