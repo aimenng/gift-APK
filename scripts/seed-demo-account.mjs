@@ -14,13 +14,24 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { ensureProxyBridge } from './lib/proxyBridge.mjs';
 
-const ROOT = path.resolve(import.meta.dirname, '..');
+// Node 20.0–20.10 没有 import.meta.dirname，用 URL 换算保证 README 写的 Node 20+ 都成立。
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..');
 const require_ = createRequire(path.join(ROOT, 'package.json'));
 const bcrypt = require_('bcryptjs');
 
 const SITE = process.env.SITE_URL || 'https://www.scu.codes';
 const PROJECT_REF = 'wkfsvormfgpkxzzsrubv';
+
+// 和 live-e2e 一样的网络处理：站点域名走直连（经 Clash 反而会被 RST），
+// Supabase 管理 API 需要系统代理，先让 proxyBridge 按需把自身重跑一遍。
+const siteHost = new URL(SITE).hostname;
+process.env.NO_PROXY = [process.env.NO_PROXY, siteHost].filter(Boolean).join(',');
+process.env.no_proxy = process.env.NO_PROXY;
+await ensureProxyBridge(`https://api.supabase.com/v1/projects/${PROJECT_REF}`);
 
 const EMAIL = 'demo-xlgift@example.com';
 const PARTNER_EMAIL = 'demo2-xlgift@example.com';
@@ -78,6 +89,14 @@ const api = async (pathname, init = {}, token) => {
 };
 
 const sha256 = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
+
+/** 写操作一律要 2xx，否则直接失败——半成品演示账号比没有更坑。 */
+const must = (res, label) => {
+  if (res.status < 200 || res.status >= 300) {
+    throw new Error(`${label} 失败：${res.status} ${JSON.stringify(res.body).slice(0, 200)}`);
+  }
+  return res.body;
+};
 const emails = [EMAIL, PARTNER_EMAIL].map((e) => `'${e}'`).join(',');
 const ownerFilter = `(select id from public.users where email in (${emails}))`;
 
@@ -147,6 +166,7 @@ for (const [i, item] of [
     { method: 'POST', body: JSON.stringify({ ...item, image: toDataUrl(images[i % images.length]) }) },
     main.token,
   );
+  must(res, `回忆「${item.title}」`);
   console.log('回忆', res.status, item.title);
 }
 
@@ -155,6 +175,7 @@ for (const event of [
   { title: '第一次旅行', date: '2025-08-08', type: 'anniversary', subtitle: '去了海边那座小城' },
 ]) {
   const res = await api('/api/events', { method: 'POST', body: JSON.stringify(event) }, main.token);
+  must(res, `纪念日「${event.title}」`);
   console.log('纪念日', res.status, event.title);
 }
 
@@ -163,12 +184,13 @@ const diary = await api(
   { method: 'POST', body: JSON.stringify({ content: '今天路过那家小店，想起你说要带我去吃。', mood: 'calm' }) },
   main.token,
 );
+must(diary, '日记');
 console.log('日记', diary.status);
 
 if (has('--partner')) {
   const partner = await register(PARTNER_EMAIL, CODE_PARTNER);
-  await api('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ name: '小鹿' }) }, partner.token);
-  await api('/api/settings', { method: 'PATCH', body: JSON.stringify({ togetherDate: '2025-05-24' }) }, main.token);
+  must(await api('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ name: '小鹿' }) }, partner.token), '设置伴侣昵称');
+  must(await api('/api/settings', { method: 'PATCH', body: JSON.stringify({ togetherDate: '2025-05-24' }) }, main.token), '设置开始日期');
   const connect = await api(
     '/api/settings/connect',
     { method: 'POST', body: JSON.stringify({ inviteCode: main.user.invitationCode }) },
@@ -177,11 +199,12 @@ if (has('--partner')) {
   if (connect.status === 202) {
     const pending = await api('/api/bindings/pending', {}, main.token);
     const id = pending.body?.requests?.[0]?.id;
-    if (id) {
-      const accepted = await api(`/api/bindings/${id}/respond`, { method: 'POST', body: JSON.stringify({ action: 'accept' }) }, main.token);
-      console.log('绑定', accepted.status, accepted.body?.message);
-    }
+    if (!id) throw new Error('绑定请求 202 但主账号看不到待确认请求');
+    const accepted = await api(`/api/bindings/${id}/respond`, { method: 'POST', body: JSON.stringify({ action: 'accept' }) }, main.token);
+    must(accepted, '同意绑定');
+    console.log('绑定', accepted.status, accepted.body?.message);
   } else {
+    must(connect, '建立绑定');
     console.log('绑定', connect.status, connect.body?.message);
   }
 }

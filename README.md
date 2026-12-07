@@ -117,11 +117,11 @@ Vercel（香港 hkg1）
 | 纪念日 | `GET/POST /events` · `PATCH/DELETE /events/:id` | 生日、在一起的日子等 |
 | 陪伴 | `GET/POST /diary` · `PATCH/DELETE /diary/:id` | 日记（默认私密） |
 | | `GET/POST /wishes` · `PATCH/DELETE /wishes/:id` · `GET /wishes/preview` | 愿望清单与链接预览 |
-| | `GET/POST /mood` · `GET /mood/:date` | 每日心情 |
+| | `GET/POST /mood` · `DELETE /mood/:date` | 每日心情（同一天覆盖） |
 | | `POST /thumbkiss/initiate` · `GET /thumbkiss/pending` · `POST /thumbkiss/:id/press` | 拇指之吻会话 |
-| 专注 | `GET/PUT /focus/timer-state` · `GET /focus/stats` · `POST /focus/stats/complete-session` | 番茄钟与统计 |
-| 健康 | `GET/PUT /period-tracker` · `PATCH /period-tracker/:date` | 经期记录（受模糊健康模式约束） |
-| 通知 | `GET /notifications` · `POST /notifications/:id/read` · `POST /notifications/read-all` | 站内通知 |
+| 专注 | `GET/PATCH /focus/timer-state` · `GET /focus/stats` · `PATCH /focus/stats/complete-session` | 番茄钟与统计 |
+| 健康 | `GET /period-tracker` · `PATCH /period-tracker/:date` | 经期记录（受模糊健康模式约束） |
+| 通知 | `GET/POST/DELETE /notifications` · `PATCH /notifications/:id/read` · `PATCH /notifications/read-all` | 站内通知 |
 | 推送 | `GET /push/public-key` · `GET /push/status` · `POST /push/subscribe` · `POST /push/nudge` | Web Push 订阅与「想你了」 |
 | 其它 | `GET /app/state` · `PATCH /settings` · `PATCH /settings/privacy` | 首屏聚合、开始日期、隐私开关 |
 | | `GET /avatars/:userId?v=&t=` | 签名头像，公开可缓存一年 |
