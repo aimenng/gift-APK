@@ -25,117 +25,18 @@ import { getDateValidationError, getMinDate, getMaxDate } from '@/shared/utils/d
 import { useToast } from '@/shared/ui/Toast';
 import { Memory, YearStat } from '@/shared/types';
 
-const stripExtension = (name: string) => name.replace(/\.[^/.]+$/, '');
-type TimelineViewMode = 'masonry' | 'story';
-type TimelineSortOrder = 'desc' | 'asc';
-const TIMELINE_VIEW_STORAGE_KEY = 'gifts_timeline_view_mode';
-const TIMELINE_SORT_STORAGE_KEY = 'gifts_timeline_sort_order';
-
-const toDateInputValue = (value: string): string => {
-  const raw = String(value || '').trim();
-  if (!raw) return '';
-
-  const ymdMatch = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-  if (ymdMatch) {
-    const year = ymdMatch[1];
-    const month = ymdMatch[2].padStart(2, '0');
-    const day = ymdMatch[3].padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  }
-
-  const parsed = Date.parse(raw);
-  if (Number.isNaN(parsed)) return '';
-  return new Date(parsed).toISOString().slice(0, 10);
-};
-
-const parseTimelineDate = (value: string) => {
-  const raw = String(value || '').trim();
-  if (!raw) return 0;
-
-  const dateOnlyMatch = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
-  if (dateOnlyMatch) {
-    const year = Number(dateOnlyMatch[1]);
-    const month = Number(dateOnlyMatch[2]) - 1;
-    const day = Number(dateOnlyMatch[3]);
-    return new Date(year, month, day).getTime();
-  }
-
-  const direct = Date.parse(raw);
-  if (!Number.isNaN(direct)) return direct;
-
-  const normalized = toDateInputValue(raw);
-  if (normalized) {
-    const parts = normalized.split('-').map(Number);
-    if (parts.length === 3) {
-      return new Date(parts[0], parts[1] - 1, parts[2]).getTime();
-    }
-  }
-  return 0;
-};
-
-const formatDisplayDate = (value: string) => {
-  const parsed = parseTimelineDate(value);
-  if (!parsed) return value;
-  return new Date(parsed).toLocaleDateString('zh-CN');
-};
-
-const formatDisplayMonthDay = (value: string) => {
-  const parsed = parseTimelineDate(value);
-  if (!parsed) return '--.--';
-  const d = new Date(parsed);
-  return `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
-};
-
-const runWithConcurrency = async <T, R>(
-  items: T[],
-  limit: number,
-  worker: (item: T, index: number) => Promise<R>
-): Promise<R[]> => {
-  const results: R[] = [];
-  let index = 0;
-
-  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (index < items.length) {
-      const current = index;
-      index += 1;
-      // eslint-disable-next-line no-await-in-loop
-      results[current] = await worker(items[current], current);
-    }
-  });
-
-  await Promise.all(runners);
-  return results;
-};
-
-const buildYearStatsFallback = (items: Memory[]): YearStat[] => {
-  const groups: Record<string, { year: string; count: number; coverMemoryId: string; coverDate: number }> = {};
-
-  for (const memory of items) {
-    const year = toDateInputValue(memory.date)?.slice(0, 4) || '';
-    if (!/^\d{4}$/.test(year)) continue;
-
-    const memoryDate = parseTimelineDate(memory.date);
-    if (!groups[year]) {
-      groups[year] = {
-        year,
-        count: 1,
-        coverMemoryId: memory.id,
-        coverDate: memoryDate,
-      };
-      continue;
-    }
-
-    groups[year].count += 1;
-    if (memoryDate > groups[year].coverDate) {
-      groups[year].coverDate = memoryDate;
-      groups[year].coverMemoryId = memory.id;
-    }
-  }
-
-  return Object.values(groups)
-    .sort((a, b) => b.year.localeCompare(a.year))
-    .map(({ year, count, coverMemoryId }) => ({ year, count, coverMemoryId }));
-};
+import {
+  TIMELINE_SORT_STORAGE_KEY,
+  TIMELINE_VIEW_STORAGE_KEY,
+  buildYearStatsFallback,
+  formatDisplayDate,
+  formatDisplayMonthDay,
+  parseTimelineDate,
+  runWithConcurrency,
+  stripExtension,
+  toDateInputValue,
+} from '@/features/timeline/timelineUtils';
+import type { TimelineSortOrder, TimelineViewMode } from '@/features/timeline/timelineUtils';
 
 export const TimelinePage: React.FC = () => {
   const {
