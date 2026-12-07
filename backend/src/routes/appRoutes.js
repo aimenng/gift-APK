@@ -2,6 +2,7 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { requireAuth } from '../auth.js';
 import { mapEvent, mapMemory, mapNotification, mapSettings, normalizeAvatar } from '../mappers.js';
+import { toAvatarUrl } from '../avatarUrl.js';
 import { fetchLinkPreview } from '../linkPreview.js';
 import {
   checkNudgeCooldown,
@@ -546,7 +547,7 @@ const mapPeriodAuthor = (authorRow) => {
     id: authorRow.id,
     name: authorRow.name || '',
     email: authorRow.email || '',
-    avatar: normalizeAvatar(authorRow.avatar),
+    avatar: toAvatarUrl(authorRow.id, normalizeAvatar(authorRow.avatar)),
     gender: authorRow.gender || 'male',
   };
 };
@@ -1995,7 +1996,7 @@ const mapDiaryEntry = (row, authorMap) => {
     isPrivate: row.is_private !== false,
     userId: row.user_id,
     author: author
-      ? { id: author.id, name: author.name, email: author.email, avatar: author.avatar, gender: author.gender }
+      ? { id: author.id, name: author.name, email: author.email, avatar: toAvatarUrl(author.id, author.avatar), gender: author.gender }
       : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -2143,7 +2144,7 @@ const mapWish = (row, authorMap) => {
     completed: Boolean(row.completed),
     userId: row.user_id,
     author: author
-      ? { id: author.id, name: author.name, email: author.email, avatar: author.avatar, gender: author.gender }
+      ? { id: author.id, name: author.name, email: author.email, avatar: toAvatarUrl(author.id, author.avatar), gender: author.gender }
       : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -2266,7 +2267,7 @@ const mapDailyMood = (row, authorMap) => {
     date: row.entry_date,
     userId: row.user_id,
     author: author
-      ? { id: author.id, name: author.name, email: author.email, avatar: author.avatar, gender: author.gender }
+      ? { id: author.id, name: author.name, email: author.email, avatar: toAvatarUrl(author.id, author.avatar), gender: author.gender }
       : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

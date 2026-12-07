@@ -4,7 +4,9 @@ import compression from 'compression';
 import rateLimit from 'express-rate-limit';
 import authRoutes from './routes/authRoutes.js';
 import appRoutes from './routes/appRoutes.js';
+import { parseDataUrl, verifyAvatarToken } from './avatarUrl.js';
 import { config, requireConfig } from './config.js';
+import { supabase } from './supabaseClient.js';
 
 requireConfig();
 
@@ -64,6 +66,41 @@ app.get('/', (_req, res) => {
   res.status(200).send(
     `Backend is running. Frontend dev server: ${config.frontendUrl || 'http://localhost:5173'}`
   );
+});
+
+/**
+ * 头像字节。URL 里带内容指纹（v）+ HMAC 签名（t），所以：
+ *  - <img src> 不需要 Authorization 头也能取；
+ *  - 签名挡住拿 userId 直接扫图的路子；
+ *  - 内容一变 v 就变，配合一年 immutable 缓存也不会看到旧图。
+ */
+app.get('/api/avatars/:userId', async (req, res, next) => {
+  try {
+    const { userId } = req.params;
+    const version = String(req.query.v || '');
+    const token = String(req.query.t || '');
+    if (!verifyAvatarToken(userId, version, token)) {
+      return res.status(403).json({ error: '头像地址无效' });
+    }
+
+    const { data, error } = await supabase
+      .from('users')
+      .select('id,avatar')
+      .eq('id', userId)
+      .maybeSingle();
+    if (error) return next(error);
+    if (!data) return res.status(404).json({ error: '用户不存在' });
+
+    const parsed = parseDataUrl(data.avatar || '');
+    if (!parsed) return res.status(404).json({ error: '该用户没有可提供的头像' });
+
+    res.set('Content-Type', parsed.mime);
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.set('X-Content-Type-Options', 'nosniff');
+    return res.send(parsed.buffer);
+  } catch (error) {
+    return next(error);
+  }
 });
 
 app.use('/api', apiRateLimiter);

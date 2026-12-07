@@ -16,6 +16,13 @@ import { syncTime } from './utils/timeService';
 import { archiveLegacyLocalDataOnce } from './utils/cloudStorageCleanup';
 
 /**
+ * Vercel Analytics / Speed Insights 只有项目里真正开了才会下发脚本。
+ * 没开的时候它们每次加载都会 404 + 往控制台丢三条报错，对实际体验没有一分好处，
+ * 所以默认关掉，需要时给部署加 VITE_ENABLE_VERCEL_INSIGHTS=true。
+ */
+const VERCEL_INSIGHTS_ENABLED = import.meta.env.VITE_ENABLE_VERCEL_INSIGHTS === 'true';
+
+/**
  * 首屏只留落地页；其余页面按需下载。
  *
  * 之前 8 个页面全部在入口 import，任何一个人（哪怕是第一次打开封面、还没登录）
@@ -250,8 +257,8 @@ const App: React.FC = () => {
           <ToastProvider>
             <AppContent />
             {bootSplashState !== 'hidden' && <StartupTransition state={bootSplashState} />}
-            <Analytics />
-            <SpeedInsights />
+            {VERCEL_INSIGHTS_ENABLED && <Analytics />}
+            {VERCEL_INSIGHTS_ENABLED && <SpeedInsights />}
           </ToastProvider>
         </AuthProvider>
       </AppProvider>

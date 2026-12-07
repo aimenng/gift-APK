@@ -1,4 +1,5 @@
 import { config } from './config.js';
+import { toAvatarUrl } from './avatarUrl.js';
 
 export const normalizeAvatar = (avatar) => {
   const value = typeof avatar === 'string' ? avatar : '';
@@ -19,7 +20,7 @@ export const mapUser = (row) => {
     emailVerified: Boolean(row.email_verified),
     createdAt: row.created_at,
     name: row.name || '',
-    avatar: normalizeAvatar(row.avatar),
+    avatar: toAvatarUrl(row.id, normalizeAvatar(row.avatar)),
     gender: row.gender || 'male',
     partnerId: row.partner_id || null,
   };
@@ -31,7 +32,7 @@ const mapAuthor = (authorRow) => {
     id: authorRow.id,
     name: authorRow.name || '',
     email: authorRow.email || '',
-    avatar: normalizeAvatar(authorRow.avatar),
+    avatar: toAvatarUrl(authorRow.id, normalizeAvatar(authorRow.avatar)),
     gender: authorRow.gender || 'male',
   };
 };
