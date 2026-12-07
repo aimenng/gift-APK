@@ -18,6 +18,7 @@
     "test:unit": "node scripts/test-focus-pending-sessions.mjs && node scripts/test-memory-pagination.mjs && node scripts/test-couple-privacy.mjs && node scripts/test-link-preview.mjs && node scripts/test-avatar-url.mjs",
     "test:integration": "node scripts/test-auth-enumeration.mjs && node scripts/test-couple-features.mjs && node scripts/test-push.mjs && node scripts/test-push-disabled.mjs",
     "check:secrets": "node scripts/scan-tracked-secrets.cjs",
+    "review:local": "node scripts/ai-review.mjs --base origin/main",
     "verify:sql": "node scripts/verify-db-migration.mjs",
     "test:migrations": "node scripts/verify-db-migration.mjs",
     "test": "npm run test:unit && npm run test:integration && npm run test:migrations",
