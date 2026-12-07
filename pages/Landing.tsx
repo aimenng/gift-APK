@@ -47,7 +47,7 @@ const FloatingHearts: React.FC = () => {
 
 export const LandingPage: React.FC<LandingProps> = ({ onEnter }) => {
   const { togetherDate } = useApp();
-  const { currentUser, partner } = useAuth();
+  const { currentUser, partner, authReady } = useAuth();
   const [entered, setEntered] = useState(false);
   const enterTimerRef = useRef<number | null>(null);
 
@@ -122,7 +122,9 @@ export const LandingPage: React.FC<LandingProps> = ({ onEnter }) => {
           </div>
         </div>
 
-        {currentUser && partner ? (
+        {!authReady ? (
+          <div className="h-6" />
+        ) : currentUser && partner ? (
           <div
             className="flex items-center gap-3 text-sage font-semibold animate-fade-in"
             style={{ animationDelay: '0.3s' }}
@@ -135,7 +137,9 @@ export const LandingPage: React.FC<LandingProps> = ({ onEnter }) => {
           <div className="h-6" />
         )}
 
-        {currentUser ? (
+        {!authReady ? (
+          <div className="h-12" />
+        ) : currentUser ? (
           <div className="w-full max-w-xs animate-fade-in-up" style={{ animationDelay: '0.4s' }}>
             <LoveTimer startDate={togetherDate} size="small" />
           </div>
@@ -156,10 +160,14 @@ export const LandingPage: React.FC<LandingProps> = ({ onEnter }) => {
       >
         <button
           onClick={handleEnter}
-          className="group relative w-full max-w-[280px] bg-gradient-to-r from-primary to-[#9aad67] text-white h-[56px] rounded-full text-[17px] font-semibold tracking-wide shadow-glow hover:shadow-lg hover:from-[#7a8a4b] hover:to-[#8a9a5b] active:from-[#5c6b38] active:to-[#6a7a42] active:scale-[0.95] active:shadow-inner transition-all duration-200 flex items-center justify-center gap-2 overflow-hidden"
+          disabled={!authReady}
+          aria-busy={!authReady}
+          className="group relative w-full max-w-[280px] bg-gradient-to-r from-primary to-[#9aad67] text-white h-[56px] rounded-full text-[17px] font-semibold tracking-wide shadow-glow hover:shadow-lg hover:from-[#7a8a4b] hover:to-[#8a9a5b] active:from-[#5c6b38] active:to-[#6a7a42] active:scale-[0.95] active:shadow-inner transition-all duration-200 flex items-center justify-center gap-2 overflow-hidden disabled:opacity-70"
         >
           <div className="absolute inset-0 animate-shimmer opacity-30 group-hover:opacity-50 transition-opacity" />
-          <span className="relative z-10">{currentUser ? '进入我们的世界' : '开始记录爱'}</span>
+          <span className="relative z-10">
+            {!authReady ? '正在进入…' : currentUser ? '进入我们的世界' : '开始记录爱'}
+          </span>
           <Heart className="w-4 h-4 relative z-10 fill-current opacity-80 group-hover:scale-110 transition-transform" />
         </button>
       </div>

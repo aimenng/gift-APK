@@ -34,6 +34,11 @@ interface AuthContextType {
   currentUser: User | null;
   partner: User | null;
   users: User[];
+  /**
+   * 第一次会话恢复是否已经跑完（成功、失败、无 token 都算跑完）。
+   * 落地页靠它区分「还没问到」和「确实是游客」，避免刷新时先闪一下游客文案/按钮。
+   */
+  authReady: boolean;
   refreshAuthData: () => Promise<void>;
   requestRegisterCode: (email: string, password: string) => Promise<CodeRequestResult>;
   verifyRegisterCode: (
@@ -71,6 +76,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [partner, setPartner] = useState<User | null>(null);
   const [allNotifications, setAllNotifications] = useState<Notification[]>([]);
   const [lastError, setLastError] = useState<string | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
   // 上次成功拿到 /auth/me 的时间：切标签页/联网恢复时的静默刷新用它做节流，
   // 避免用户来回切窗口就把接口打成轮询。
@@ -152,6 +158,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     })().finally(() => {
       refreshInFlightRef.current = null;
+      setAuthReady(true);
     });
 
     refreshInFlightRef.current = refreshTask;
@@ -455,6 +462,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         currentUser,
         partner,
+        authReady,
         refreshAuthData,
         requestRegisterCode,
         verifyRegisterCode,
