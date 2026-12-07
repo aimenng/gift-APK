@@ -1,4 +1,4 @@
-// Regression test for utils/memoryPagination.ts.
+﻿// Regression test for utils/memoryPagination.ts.
 //
 // Two things must stay true as the timeline grows:
 //  1. Running out of pages and hitting the page cap must be distinguishable, so the UI can
@@ -15,7 +15,7 @@ if (NODE_MAJOR < 22 || (NODE_MAJOR === 22 && NODE_MINOR < 6)) {
   process.exit(1);
 }
 
-const { collectRemainingPages } = await import('../utils/memoryPagination.ts');
+const { collectRemainingPages } = await import('../src/shared/utils/memoryPagination.ts');
 
 let pass = 0;
 let fail = 0;

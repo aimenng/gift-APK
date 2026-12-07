@@ -1,4 +1,4 @@
-// Regression test for utils/focusPendingSessions.ts.
+﻿// Regression test for utils/focusPendingSessions.ts.
 //
 // Runs on plain Node with no test framework, using Node's built-in TypeScript
 // type-stripping. Requires Node >= 22.6 (or >= 23 without a flag).
@@ -28,7 +28,7 @@ globalThis.localStorage = {
 };
 
 const { queueFocusSession, pendingFocusSessionCount, flushPendingFocusSessions } = await import(
-  '../utils/focusPendingSessions.ts'
+  '../src/features/focus/focusPendingSessions.ts'
 );
 
 let pass = 0;

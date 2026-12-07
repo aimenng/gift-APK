@@ -1,21 +1,10 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: 'class',
-  // Enumerated on purpose: class names also live as plain strings in the .ts constants
-  // files (components/anniversary/constants.ts, components/focus/constants.ts), so .ts
-  // must be scanned. android/, dist/, backend/ and public/ contain no app markup.
-  content: [
-    './index.html',
-    './App.tsx',
-    './index.tsx',
-    './authContext.tsx',
-    './context.tsx',
-    './constants.ts',
-    './types.ts',
-    './pages/**/*.{ts,tsx}',
-    './components/**/*.{ts,tsx}',
-    './utils/**/*.{ts,tsx}',
-  ],
+  // src/ 下全部 .ts/.tsx 都要扫：类名也以普通字符串存在于 constants 文件里
+  // （features/anniversary/constants.ts、features/focus/constants.ts）。
+  // android/、dist/、backend/、public/ 没有界面标记，不扫。
+  content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {
@@ -46,12 +35,11 @@ export default {
         'eye-border': 'color-mix(in srgb, var(--eye-border) calc(<alpha-value> * 100%), transparent)',
       },
       fontFamily: {
-        // Noto Sans SC is no longer bundled (it would add tens of MB to the APK), so the
-        // CJK slot resolves to whichever platform font exists. This mirrors the body stack
-        // in index.css and keeps Chinese rendering consistent across Android/iOS/Windows.
-        sans: ['Plus Jakarta Sans', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
-        display: ['Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
-        handwriting: ['Caveat', 'cursive'],
+        // 只用系统字体栈：中文走 PingFang SC / Microsoft YaHei / Noto Sans CJK，
+        // 不再打包任何 webfont（那会让首屏多几百 kB，APK 再多几 MB）。
+        sans: ['PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Helvetica Neue', 'Arial', 'sans-serif'],
+        display: ['PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'sans-serif'],
+        handwriting: ['Segoe Script', 'Bradley Hand', 'cursive'],
       },
       spacing: {
         'safe-top': 'env(safe-area-inset-top, 24px)',
