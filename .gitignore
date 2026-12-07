@@ -36,3 +36,6 @@ android/app/*.keystore
 
 # verify:sql 的按需 PostgreSQL 运行时（不是项目依赖）
 .cache/
+
+# 平台凭证（Vercel / Supabase Token），只在本机
+.secrets/

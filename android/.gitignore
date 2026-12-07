@@ -106,4 +106,7 @@ app/*.jks
 app/*.keystore
 
 # Downloaded at runtime to keep repository text-only
-gradle/wrapper/gradle-wrapper.jar
+# gradle-wrapper.jar 必须入库：不提交它，克隆下来执行 ./gradlew 会直接报
+# 「Could not find or load main class org.gradle.wrapper.GradleWrapperMain」。
+# 这是 Capacitor 老模板留下的 Ignore 规则，属于坑，不是规范。
+# gradle/wrapper/gradle-wrapper.jar

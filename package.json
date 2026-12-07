@@ -29,7 +29,8 @@
     "android:sdk:setup": "bash scripts/setup-android-sdk.sh",
     "android:keystore:create": "bash scripts/create-android-keystore.sh",
     "android:apk:release": "npm run build:mobile && bash scripts/bootstrap-gradle-wrapper.sh && cd android && ./gradlew assembleOfficialRelease",
-    "android:bundle:release": "npm run build:mobile && bash scripts/bootstrap-gradle-wrapper.sh && cd android && ./gradlew bundleOfficialRelease"
+    "android:bundle:release": "npm run build:mobile && bash scripts/bootstrap-gradle-wrapper.sh && cd android && ./gradlew bundleOfficialRelease",
+    "check:platform": "node scripts/check-platform-config.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.1.0",
