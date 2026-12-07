@@ -48,9 +48,18 @@ export function validateFiles(
   };
 }
 
+/**
+ * Client-side photo compression.
+ *
+ * The Word proposal asked for "limit every image to ~1MB and convert to WebP".
+ * We prefer WebP (much smaller at equal quality) and fall back to JPEG where the
+ * browser refuses to encode WebP. Quality steps walk down until the payload fits
+ * the target, then dimensions are halved as a last resort so a giant panorama
+ * still uploads instead of failing.
+ */
 export async function compressImage(
   file: File,
-  maxSizeMB: number = 3,
+  maxSizeMB: number = 1,
   maxDimension: number = 1600
 ): Promise<File> {
   return new Promise((resolve, reject) => {
@@ -62,36 +71,47 @@ export async function compressImage(
       img.src = event.target?.result as string;
 
       img.onload = () => {
+        const targetBytes = maxSizeMB * 1024 * 1024;
+        let dimension = Math.max(img.width, img.height);
+        const scaleTo = Math.min(1, maxDimension / dimension);
+
+        const startWidth = Math.max(1, Math.round(img.width * scaleTo));
+        const startHeight = Math.max(1, Math.round(img.height * scaleTo));
+
         const canvas = document.createElement('canvas');
-        let width = img.width;
-        let height = img.height;
-
-        if (width > maxDimension || height > maxDimension) {
-          if (width > height) {
-            height = Math.round((height / width) * maxDimension);
-            width = maxDimension;
-          } else {
-            width = Math.round((width / height) * maxDimension);
-            height = maxDimension;
-          }
-        }
-
-        canvas.width = width;
-        canvas.height = height;
-
         const ctx = canvas.getContext('2d');
         if (!ctx) {
           reject(new Error('Failed to get canvas context'));
           return;
         }
 
-        ctx.drawImage(img, 0, 0, width, height);
+        // Detect WebP support once by asking the canvas to encode a 1x1 pixel.
+        const probe = document.createElement('canvas');
+        probe.width = 1;
+        probe.height = 1;
+        const supportsWebp =
+          probe.toDataURL('image/webp').startsWith('data:image/webp');
+        const mimeType = supportsWebp ? 'image/webp' : 'image/jpeg';
+        const extension = supportsWebp ? 'webp' : 'jpg';
+        const qualitySteps = [0.9, 0.82, 0.74, 0.66, 0.56, 0.45];
 
-        // Try multiple quality levels to keep payload small enough.
-        const qualitySteps = [0.86, 0.78, 0.7, 0.62];
-        const targetBytes = maxSizeMB * 1024 * 1024;
+        const renameFor = (original: string) => {
+          const dot = original.lastIndexOf('.');
+          const base = dot > 0 ? original.slice(0, dot) : original;
+          return `${base}.${extension}`;
+        };
 
-        const buildBlob = (qualityIndex: number) => {
+        const encode = (
+          width: number,
+          height: number,
+          qualityIndex: number,
+          attempt: number
+        ) => {
+          canvas.width = width;
+          canvas.height = height;
+          ctx.clearRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+
           const quality = qualitySteps[Math.min(qualityIndex, qualitySteps.length - 1)];
           canvas.toBlob(
             (blob) => {
@@ -100,23 +120,34 @@ export async function compressImage(
                 return;
               }
 
-              if (blob.size > targetBytes && qualityIndex < qualitySteps.length - 1) {
-                buildBlob(qualityIndex + 1);
+              // Blob may come back as image/png when the browser silently ignores the
+              // requested type; treat that as "too big", not as success.
+              const encodedCorrectly = blob.type === mimeType;
+              if ((!encodedCorrectly || blob.size > targetBytes) && qualityIndex < qualitySteps.length - 1) {
+                encode(width, height, qualityIndex + 1, attempt);
                 return;
               }
 
-              const compressedFile = new File([blob], file.name, {
-                type: 'image/jpeg',
+              if (blob.size > targetBytes && attempt < 3) {
+                // Still over budget: halve the dimensions and try again.
+                const nextWidth = Math.max(1, Math.round(width * 0.66));
+                const nextHeight = Math.max(1, Math.round(height * 0.66));
+                encode(nextWidth, nextHeight, 0, attempt + 1);
+                return;
+              }
+
+              const compressedFile = new File([blob], renameFor(file.name), {
+                type: blob.type || mimeType,
                 lastModified: Date.now(),
               });
               resolve(compressedFile);
             },
-            'image/jpeg',
+            mimeType,
             quality
           );
         };
 
-        buildBlob(0);
+        encode(startWidth, startHeight, 0, 0);
       };
 
       img.onerror = () => reject(new Error('Failed to load image'));

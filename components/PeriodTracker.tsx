@@ -13,7 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useAuth } from '../authContext';
-import { apiPatch } from '../utils/apiClient';
+import { apiGet, apiPatch } from '../utils/apiClient';
 import { getNow } from '../utils/timeService';
 import {
   fetchPeriodTrackerEntries,
@@ -33,6 +33,9 @@ interface DayRecord {
   isPeriod: boolean;
   mood: string | null;
   flow: FlowLevel;
+  /** 对方开启了模糊模式：只有「需要照顾」这个信号，没有具体细节 */
+  fuzzy?: boolean;
+  needsCare?: boolean;
 }
 
 type DayMap = Record<string, DayRecord>;
@@ -110,6 +113,28 @@ const isFutureDate = (date: Date) => {
 const daysInMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
 const firstWeekDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1).getDay();
 
+/**
+ * 「每日心情」用的是 happy/calm/... 这套键，「经期 & 情绪」用的是中文标签，
+ * 两个页面读的是两张表。这里把每日心情的键翻成中文，好让日历上的小圆点
+ * 和「对方当日记录」这一块在两边说的是同一句话。
+ */
+const CARE_MOOD_KEY = 'care_needed';
+const CARE_MOOD_LABEL = '需要照顾';
+const DAILY_MOOD_LABELS: Record<string, string> = {
+  happy: '开心',
+  calm: '平静',
+  sad: '难过',
+  anxious: '焦虑',
+  angry: '生气',
+  [CARE_MOOD_KEY]: CARE_MOOD_LABEL,
+};
+
+const dailyMoodLabel = (mood?: string | null): string | null => {
+  const raw = String(mood || '').trim();
+  if (!raw) return null;
+  return DAILY_MOOD_LABELS[raw] || null;
+};
+
 const normalizeMoodLabel = (value?: string | null): string | null => {
   const raw = String(value || '').trim();
   if (!raw) return null;
@@ -167,11 +192,15 @@ const toDayMap = (entries: TrackerEntry[], targetUserId: string): DayMap => {
   const map: DayMap = {};
   for (const entry of entries) {
     if (entry.userId !== targetUserId) continue;
-    map[entry.date] = normalizeDayRecord({
-      isPeriod: entry.isPeriod,
-      mood: entry.mood,
-      flow: entry.flow,
-    });
+    map[entry.date] = {
+      ...normalizeDayRecord({
+        isPeriod: entry.isPeriod,
+        mood: entry.mood,
+        flow: entry.flow,
+      }),
+      fuzzy: entry.fuzzy === true,
+      needsCare: entry.needsCare === true,
+    };
   }
   return map;
 };
@@ -187,6 +216,8 @@ export const PeriodTracker: React.FC<PeriodTrackerProps> = ({ isOpen, onClose })
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [ownData, setOwnData] = useState<DayMap>({});
   const [partnerData, setPartnerData] = useState<DayMap>({});
+  // 「每日心情」那张表里对方当天的记录（服务端在模糊模式下已脱敏成 care_needed）。
+  const [partnerMoods, setPartnerMoods] = useState<Record<string, { mood: string; fuzzy: boolean }>>({});
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -198,6 +229,7 @@ export const PeriodTracker: React.FC<PeriodTrackerProps> = ({ isOpen, onClose })
   const selectedDateKey = toDateKey(selectedDate);
   const ownSelected = ownData[selectedDateKey] || { isPeriod: false, mood: null, flow: null };
   const partnerSelected = partnerData[selectedDateKey] || null;
+  const partnerMoodSelected = partnerMoods[selectedDateKey] || null;
   const hasCloudAccount = Boolean(currentUser?.id);
   const canMarkPeriod = hasCloudAccount && (currentUser?.gender || 'male') !== 'male';
 
@@ -208,6 +240,7 @@ export const PeriodTracker: React.FC<PeriodTrackerProps> = ({ isOpen, onClose })
       if (!currentUser?.id) {
         setOwnData({});
         setPartnerData({});
+        setPartnerMoods({});
         setError('\u8bf7\u5148\u767b\u5f55\u540e\u4f7f\u7528\u7ecf\u671f\u4e0e\u60c5\u7eea\u540c\u6b65');
         return;
       }
@@ -231,6 +264,27 @@ export const PeriodTracker: React.FC<PeriodTrackerProps> = ({ isOpen, onClose })
         });
         setOwnData(toDayMap(entries, userId));
         setPartnerData(partnerId ? toDayMap(entries, partnerId) : {});
+
+        if (partnerId) {
+          // “每日心情”是另一张表：把它并进来，模糊模式下这里只会拿到 care_needed。
+          try {
+            const moodResult = await apiGet<{
+              entries: Array<{ date: string; userId: string; mood: string; fuzzy?: boolean }>;
+            }>('/mood');
+            const moodMap: Record<string, { mood: string; fuzzy: boolean }> = {};
+            (moodResult.entries || []).forEach((entry) => {
+              if (entry?.userId === partnerId && entry?.date) {
+                moodMap[entry.date] = { mood: entry.mood, fuzzy: entry.fuzzy === true };
+              }
+            });
+            setPartnerMoods(moodMap);
+          } catch (moodError) {
+            console.error('Failed to load partner daily moods:', moodError);
+            setPartnerMoods({});
+          }
+        } else {
+          setPartnerMoods({});
+        }
       } catch (loadError: any) {
         console.error('Failed to load period tracker from cloud:', loadError);
         if (!cachedEntries) {
@@ -368,10 +422,20 @@ export const PeriodTracker: React.FC<PeriodTrackerProps> = ({ isOpen, onClose })
       const dateKey = toDateKey(date);
       const ownDay = ownData[dateKey];
       const partnerDay = partnerData[dateKey];
+      const partnerMood = partnerMoods[dateKey];
       const isToday = toDateKey(new Date()) === dateKey;
       const isSelected = selectedDateKey === dateKey;
       const ownMoodColor = ownDay?.mood ? moodColorMap[ownDay.mood] : null;
-      const partnerMoodColor = partnerDay?.mood ? moodColorMap[partnerDay.mood] : null;
+      // 对方的心情可能只记在「每日心情」表里（经期表没有当天记录），所以这里要回退一次。
+      const partnerMoodLabelFromDaily = dailyMoodLabel(partnerMood?.mood);
+      const partnerMoodColor = partnerDay?.mood
+        ? moodColorMap[partnerDay.mood]
+        : partnerMood?.mood === CARE_MOOD_KEY
+          ? 'bg-rose-400'
+          : partnerMoodLabelFromDaily
+            ? moodColorMap[partnerMoodLabelFromDaily] || null
+            : null;
+      const partnerNeedsCare = Boolean(partnerDay?.needsCare) || partnerMood?.mood === CARE_MOOD_KEY;
 
       cells.push(
         <div
@@ -401,6 +465,14 @@ export const PeriodTracker: React.FC<PeriodTrackerProps> = ({ isOpen, onClose })
             </div>
             {partnerDay?.isPeriod && (
               <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-sky-500 border border-white dark:border-[#1C1C1E]" />
+            )}
+            {partnerNeedsCare && (
+              // 对方开了模糊模式：只知道 TA 这天需要照顾，看不到具体是经期还是情绪
+              <span
+                className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-400/90 border border-white dark:border-[#1C1C1E] animate-pulse"
+                aria-label="对方今天需要照顾"
+                title="对方今天需要照顾"
+              />
             )}
           </div>
         </div>
@@ -537,13 +609,31 @@ export const PeriodTracker: React.FC<PeriodTrackerProps> = ({ isOpen, onClose })
                 <p className="text-xs text-sky-700 dark:text-sky-300 font-semibold mb-1">
                   {'\u5bf9\u65b9\u5f53\u65e5\u8bb0\u5f55'}{partner?.name ? ` \u00b7 ${partner.name}` : ''}
                 </p>
-                {partnerSelected ? (
-                  <p className="text-xs text-sky-800 dark:text-sky-200">
-                    {'\u7ecf\u671f\uff1a'}{partnerSelected.isPeriod ? '\u662f' : '\u5426'}
-                    {'\uff0c\u5fc3\u60c5\uff1a'}{partnerSelected.mood || '\u672a\u8bb0\u5f55'}
-                  </p>
+                {partnerSelected || partnerMoodSelected ? (
+                  <div className="space-y-0.5">
+                    <p className="text-xs text-sky-800 dark:text-sky-200">
+                      {'经期：'}
+                      {partnerSelected?.fuzzy
+                        ? '未透露（对方开启了模糊模式）'
+                        : partnerSelected
+                          ? partnerSelected.isPeriod
+                            ? '是'
+                            : '否'
+                          : '未记录'}
+                    </p>
+                    <p className="text-xs text-sky-800 dark:text-sky-200">
+                      {'心情：'}
+                      {partnerMoodSelected
+                        ? partnerMoodSelected.mood === CARE_MOOD_KEY
+                          ? '需要照顾（对方开启了模糊模式，只告诉你 TA 需要照顾）'
+                          : `${dailyMoodLabel(partnerMoodSelected.mood) || '未记录'}${partnerMoodSelected.fuzzy ? '（对方开启了模糊模式）' : ''}`
+                        : partnerSelected?.fuzzy
+                          ? '未透露'
+                          : partnerSelected?.mood || '未记录'}
+                    </p>
+                  </div>
                 ) : (
-                  <p className="text-xs text-sky-700/80 dark:text-sky-300/80">{'\u5bf9\u65b9\u5f53\u5929\u8fd8\u672a\u8bb0\u5f55'}</p>
+                  <p className="text-xs text-sky-700/80 dark:text-sky-300/80">{'对方当天还未记录'}</p>
                 )}
               </div>
             </>

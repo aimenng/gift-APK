@@ -9,6 +9,9 @@ export interface PeriodTrackerEntry {
   isPeriod: boolean;
   mood: string | null;
   flow: PeriodTrackerFlowLevel;
+  /** 对方开启模糊模式后，服务端只回这个信号，不回具体经期/情绪细节 */
+  fuzzy?: boolean;
+  needsCare?: boolean;
 }
 
 interface TrackerResponse {

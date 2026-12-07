@@ -116,4 +116,5 @@ export const mapSettings = (settingsRow, userRow) => ({
   isConnected: Boolean(settingsRow?.is_connected),
   inviteCode: userRow?.invitation_code || null,
   boundInviteCode: userRow?.bound_invitation_code || null,
+  fuzzyHealthMode: Boolean(settingsRow?.fuzzy_health_mode),
 });

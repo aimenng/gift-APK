@@ -24,5 +24,21 @@ export default defineConfig(({ mode }) => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    build: {
+      // Keep the initial bundle small enough for a phone on a slow network by
+      // splitting the vendor half of the tree into its own long-cacheable chunk.
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('react-dom') || id.includes('/react/')) return 'react-vendor';
+            if (id.includes('lucide-react')) return 'icons';
+            if (id.includes('@supabase')) return 'supabase';
+            if (id.includes('dayjs')) return 'dayjs';
+            return 'vendor';
+          },
+        },
+      },
+    },
   };
 });

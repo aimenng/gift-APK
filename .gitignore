@@ -26,3 +26,13 @@ dist-ssr
 backend/.env
 tmpclaude-*
 .codex/
+
+# Android 签名材料：私钥文件与密码都绝不能进仓库
+# （历史上 android/upload-keystore.jks 曾被提交过，需要 git rm --cached 后轮换密钥）
+*.jks
+*.keystore
+android/keystore.properties
+android/app/*.keystore
+
+# verify:sql 的按需 PostgreSQL 运行时（不是项目依赖）
+.cache/

@@ -96,6 +96,17 @@ export const config = {
     pass: process.env.SMTP_PASS || '',
     from: (process.env.SMTP_FROM || '').replace(/^["']|["']$/g, ''),
   },
+  // Web Push（PWA 通知「想你了」）。两项密钥都为空时功能整体关闭，不影响启动。
+  push: {
+    publicKey: String(process.env.VAPID_PUBLIC_KEY || '').trim(),
+    privateKey: String(process.env.VAPID_PRIVATE_KEY || '').trim(),
+    subject: String(process.env.VAPID_SUBJECT || 'mailto:noreply@example.com').trim() || 'mailto:noreply@example.com',
+    // auto = 真发；mock = 只记内存（测试/本地）；off = 整块关掉
+    transport: ['auto', 'mock', 'off'].includes(String(process.env.PUSH_TRANSPORT || '').trim())
+      ? String(process.env.PUSH_TRANSPORT || '').trim()
+      : 'auto',
+  },
+  pushNudgeCooldownSeconds: parseBoundedInt(process.env.PUSH_NUDGE_COOLDOWN_SECONDS, 30, 0, 3600),
 };
 
 export const requireConfig = () => {

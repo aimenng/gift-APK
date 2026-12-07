@@ -20,7 +20,21 @@
 
 begin;
 
-alter table public.binding_requests
-  alter column confirm_token drop not null;
+-- 幂等守卫：当前 schema.sql 快照里 binding_requests 已经没有 confirm_token，
+-- 新项目「先跑 schema.sql 再按序跑历史迁移」时这条迁移必须是 no-op，否则整条
+-- 迁移链会在这里断掉（原写法 alter 一个不存在的列会直接报 42703）。
+do $$
+begin
+  if exists (
+    select 1
+    from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'binding_requests'
+      and column_name = 'confirm_token'
+  ) then
+    alter table public.binding_requests
+      alter column confirm_token drop not null;
+  end if;
+end $$;
 
 commit;

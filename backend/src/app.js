@@ -173,7 +173,8 @@ app.use((error, _req, res, _next) => {
     message = DB_CODE_MESSAGES[dbCode];
   }
 
-  if (status >= 500) {
+  // expected=true 的是「预期内的降级」（例如没配 VAPID 的 503），不该打整条栈。
+  if (status >= 500 && !error.expected) {
     console.error('[Backend Error]', error);
     // None of the known-issue rewrites matched, so `message` is still raw driver text that
     // can leak table and column names. It is logged above; the client gets a generic one.

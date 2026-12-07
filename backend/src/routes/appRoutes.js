@@ -2,6 +2,16 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { requireAuth } from '../auth.js';
 import { mapEvent, mapMemory, mapNotification, mapSettings, normalizeAvatar } from '../mappers.js';
+import { fetchLinkPreview } from '../linkPreview.js';
+import {
+  checkNudgeCooldown,
+  isPushEnabled,
+  markNudgeSent,
+  normalizeSubscription,
+  notConfiguredError,
+  sendPushToUser,
+} from '../push.js';
+import { redactMoodEntry, redactPeriodEntry } from '../privacy.js';
 import { supabase } from '../supabaseClient.js';
 import {
   addHoursIso,
@@ -121,6 +131,34 @@ const normalizeDateOnlyString = (value) => {
   }
 
   return raw;
+};
+
+/**
+ * 严格版：只接受真正存在的 YYYY-MM-DD。
+ *
+ * normalizeDateOnlyString 对无法解析的输入会原样返回——那是给 memories 这种"日期
+ * 就是一段人写的文字"的旧字段用的。但 daily_mood_entries.entry_date / diary_entries
+ * .entry_date 是 Postgres 的 date 列：把 "not-a-date" 或 "2026-02-30" 塞进去，数据库
+ * 会抛类型错误，客户端只能看到一个 500，无法知道是自己参数写错了。所以新路由一律
+ * 走这里，解析不出来就干净地回 400。
+ */
+const parseStrictDateOnlyString = (value) => {
+  const normalized = normalizeDateOnlyString(value);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) return '';
+  const parsed = new Date(`${normalized}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime())) return '';
+  // 2026-02-30 会被 Date 自动进位成 3 月 2 日，回读不一致就说明这个日期不存在。
+  if (parsed.toISOString().slice(0, 10) !== normalized) return '';
+  return normalized;
+};
+
+/** 可选日期字段：留空 = 用默认值，给了就必须是合法日期，否则 400。 */
+const parseOptionalStrictDate = (value, field = 'date') => {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  const parsed = parseStrictDateOnlyString(raw);
+  if (!parsed) throw buildHttpError(400, `${field} 必须是 YYYY-MM-DD 格式的有效日期`);
+  return parsed;
 };
 
 const buildMemoryCreateDedupKey = (userId, title, date, image) => {
@@ -979,6 +1017,49 @@ router.patch(
   })
 );
 
+router.patch(
+  '/settings/privacy',
+  requireAuth,
+  withAsync(async (req, res) => {
+    if (typeof req.body?.fuzzyHealthMode !== 'boolean') {
+      throw buildHttpError(400, 'fuzzyHealthMode 必须是布尔值');
+    }
+
+    const user = await getUserById(req.userId);
+    if (!user) throw buildHttpError(404, '用户不存在');
+
+    const { data, error } = await supabase
+      .from('user_settings')
+      .upsert(
+        {
+          user_id: req.userId,
+          fuzzy_health_mode: req.body.fuzzyHealthMode,
+          updated_at: nowIso(),
+        },
+        { onConflict: 'user_id' }
+      )
+      .select('*')
+      .single();
+    if (error) throw error;
+
+    return res.json({ settings: mapSettings(data, user) });
+  })
+);
+
+// Privacy: when a partner has fuzzy health mode on, concrete mood / cycle
+// values are redacted on the server (see backend/src/privacy.js). The raw value
+// never leaves the backend, so a curious client cannot recover it downstream.
+const loadFuzzyHealthFlags = async (userIds) => {
+  const ids = (userIds || []).filter(Boolean);
+  if (ids.length === 0) return new Map();
+  const { data, error } = await supabase
+    .from('user_settings')
+    .select('user_id,fuzzy_health_mode')
+    .in('user_id', ids);
+  if (error) throw error;
+  return new Map((data || []).map((row) => [row.user_id, Boolean(row.fuzzy_health_mode)]));
+};
+
 router.get(
   '/period-tracker',
   requireAuth,
@@ -1004,12 +1085,22 @@ router.get(
     if (start) query = query.gte('entry_date', start);
     if (end) query = query.lte('entry_date', end);
 
-    const [{ data, error }, authorMap] = await Promise.all([query, loadUserMapByIds(sharedUserIds)]);
+    const [{ data, error }, authorMap, fuzzyFlags] = await Promise.all([
+      query,
+      loadUserMapByIds(sharedUserIds),
+      loadFuzzyHealthFlags(sharedUserIds),
+    ]);
     if (error) throw error;
 
-    return res.json({
-      entries: (data || []).map((row) => mapPeriodEntry(row, authorMap.get(row.user_id))),
-    });
+    const entries = (data || []).map((row) =>
+      redactPeriodEntry(
+        mapPeriodEntry(row, authorMap.get(row.user_id)),
+        row.user_id === req.userId,
+        Boolean(fuzzyFlags.get(row.user_id))
+      )
+    );
+
+    return res.json({ entries });
   })
 );
 
@@ -1884,6 +1975,695 @@ router.delete(
     const { error } = await supabase.from('notifications').delete().eq('user_id', req.userId);
     if (error) throw error;
     return res.status(204).send();
+  })
+);
+
+// ═══════════════════════════════════════════════════════════════
+// Private Diary
+// ═══════════════════════════════════════════════════════════════
+const DIARY_CONTENT_MAX_LENGTH = 10_000;
+
+const mapDiaryEntry = (row, authorMap) => {
+  if (!row) return null;
+  const author = authorMap?.get(row.user_id) || null;
+  return {
+    id: row.id,
+    content: row.content,
+    mood: row.mood || null,
+    date: row.entry_date,
+    // 默认私密：字段缺失/null 时按私密处理，宁可少给别人看。
+    isPrivate: row.is_private !== false,
+    userId: row.user_id,
+    author: author
+      ? { id: author.id, name: author.name, email: author.email, avatar: author.avatar, gender: author.gender }
+      : null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+};
+
+router.get(
+  '/diary',
+  requireAuth,
+  withAsync(async (req, res) => {
+    const { data: user, error: userError } = await supabase
+      .from('users')
+      .select('id,partner_id')
+      .eq('id', req.userId)
+      .single();
+    if (userError) throw userError;
+
+    const sharedIds = buildSharedUserIds(user);
+    const { data: rows, error } = await supabase
+      .from('diary_entries')
+      .select('*')
+      .in('user_id', sharedIds)
+      .order('entry_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(200);
+    if (error) throw error;
+
+    // Filter: private entries are only visible to their author
+    const visible = (rows || []).filter(
+      (r) => !r.is_private || r.user_id === req.userId
+    );
+
+    const authorMap = await loadUserMapByIds(sharedIds);
+    const entries = visible.map((r) => mapDiaryEntry(r, authorMap));
+    return res.json({ entries });
+  })
+);
+
+router.post(
+  '/diary',
+  requireAuth,
+  withAsync(async (req, res) => {
+    const content = normalizeRequiredText(req.body?.content, 'content', DIARY_CONTENT_MAX_LENGTH);
+    const dateStr = parseOptionalStrictDate(req.body?.date, 'date');
+    const entryDate = dateStr || new Date().toISOString().slice(0, 10);
+    const moodRaw = typeof req.body?.mood === 'string' ? req.body.mood.trim() : '';
+    const mood = moodRaw.slice(0, 20) || null;
+    const isPrivate = req.body?.isPrivate !== false; // default true
+
+    const { data, error } = await supabase
+      .from('diary_entries')
+      .insert({
+        user_id: req.userId,
+        content,
+        mood,
+        entry_date: entryDate,
+        is_private: isPrivate,
+      })
+      .select('*')
+      .single();
+    if (error) throw error;
+
+    const authorMap = await loadUserMapByIds([req.userId]);
+    return res.json({ entry: mapDiaryEntry(data, authorMap) });
+  })
+);
+
+router.patch(
+  '/diary/:id',
+  requireAuth,
+  withAsync(async (req, res) => {
+    const entryId = req.params.id;
+    const patch = {};
+
+    if (typeof req.body?.content === 'string') {
+      patch.content = normalizeRequiredText(req.body.content, 'content', DIARY_CONTENT_MAX_LENGTH);
+    }
+    if (typeof req.body?.mood === 'string') {
+      const m = req.body.mood.trim();
+      patch.mood = m.slice(0, 20) || null;
+    }
+    if (typeof req.body?.isPrivate === 'boolean') {
+      patch.is_private = req.body.isPrivate;
+    }
+    if (typeof req.body?.date === 'string') {
+      patch.entry_date = parseOptionalStrictDate(req.body.date, 'date');
+    }
+
+    const { data, error } = await supabase
+      .from('diary_entries')
+      .update({ ...patch, updated_at: nowIso() })
+      .eq('id', entryId)
+      .eq('user_id', req.userId)
+      .select('*')
+      .single();
+    if (error) throw error;
+
+    const authorMap = await loadUserMapByIds([req.userId]);
+    return res.json({ entry: mapDiaryEntry(data, authorMap) });
+  })
+);
+
+router.delete(
+  '/diary/:id',
+  requireAuth,
+  withAsync(async (req, res) => {
+    const { error } = await supabase
+      .from('diary_entries')
+      .delete()
+      .eq('id', req.params.id)
+      .eq('user_id', req.userId);
+    if (error) throw error;
+    return res.status(204).send();
+  })
+);
+
+// ═══════════════════════════════════════════════════════════════
+// Shared Wishes
+// ═══════════════════════════════════════════════════════════════
+const WISH_TITLE_MAX_LENGTH = 200;
+const WISH_LINK_MAX_LENGTH = 2000;
+router.get(
+  '/wishes/preview',
+  requireAuth,
+  withAsync(async (req, res) => {
+    const raw = String(req.query?.url || '').trim();
+    if (!raw) throw buildHttpError(400, 'url 为必填项');
+    if (raw.length > WISH_LINK_MAX_LENGTH) throw buildHttpError(400, '链接过长');
+
+    // 抓不到就返回 null，前端退回普通链接展示，不把网络问题变成报错。
+    const preview = await fetchLinkPreview(raw);
+    if (!preview) throw buildHttpError(400, '无法获取链接信息');
+
+    return res.json({ preview });
+  })
+);
+
+const mapWish = (row, authorMap) => {
+  if (!row) return null;
+  const author = authorMap?.get(row.user_id) || null;
+  return {
+    id: row.id,
+    title: row.title,
+    link: row.link || null,
+    completed: Boolean(row.completed),
+    userId: row.user_id,
+    author: author
+      ? { id: author.id, name: author.name, email: author.email, avatar: author.avatar, gender: author.gender }
+      : null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+};
+
+router.get(
+  '/wishes',
+  requireAuth,
+  withAsync(async (req, res) => {
+    const { data: user, error: userError } = await supabase
+      .from('users')
+      .select('id,partner_id')
+      .eq('id', req.userId)
+      .single();
+    if (userError) throw userError;
+
+    const sharedIds = buildSharedUserIds(user);
+    const { data: rows, error } = await supabase
+      .from('wishes')
+      .select('*')
+      .in('user_id', sharedIds)
+      .order('completed', { ascending: true })
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+
+    const authorMap = await loadUserMapByIds(sharedIds);
+    const wishes = (rows || []).map((r) => mapWish(r, authorMap));
+    return res.json({ wishes });
+  })
+);
+
+router.post(
+  '/wishes',
+  requireAuth,
+  withAsync(async (req, res) => {
+    const title = normalizeRequiredText(req.body?.title, 'title', WISH_TITLE_MAX_LENGTH);
+    const linkRaw = typeof req.body?.link === 'string' ? req.body.link.trim() : '';
+    const link = linkRaw.slice(0, WISH_LINK_MAX_LENGTH) || null;
+
+    const { data, error } = await supabase
+      .from('wishes')
+      .insert({ user_id: req.userId, title, link })
+      .select('*')
+      .single();
+    if (error) throw error;
+
+    const authorMap = await loadUserMapByIds([req.userId]);
+    return res.json({ wish: mapWish(data, authorMap) });
+  })
+);
+
+router.patch(
+  '/wishes/:id',
+  requireAuth,
+  withAsync(async (req, res) => {
+    const patch = {};
+    if (typeof req.body?.title === 'string') {
+      patch.title = normalizeRequiredText(req.body.title, 'title', WISH_TITLE_MAX_LENGTH);
+    }
+    if (typeof req.body?.link === 'string') {
+      const l = req.body.link.trim();
+      patch.link = l.slice(0, WISH_LINK_MAX_LENGTH) || null;
+    }
+    if (typeof req.body?.completed === 'boolean') {
+      patch.completed = req.body.completed;
+    }
+
+    // Allow either partner to toggle completed (shared list)
+    const { data: user, error: userError } = await supabase
+      .from('users')
+      .select('id,partner_id')
+      .eq('id', req.userId)
+      .single();
+    if (userError) throw userError;
+    const sharedIds = buildSharedUserIds(user);
+
+    const { data, error } = await supabase
+      .from('wishes')
+      .update({ ...patch, updated_at: nowIso() })
+      .eq('id', req.params.id)
+      .in('user_id', sharedIds)
+      .select('*')
+      .single();
+    if (error) throw error;
+
+    const authorMap = await loadUserMapByIds(sharedIds);
+    return res.json({ wish: mapWish(data, authorMap) });
+  })
+);
+
+router.delete(
+  '/wishes/:id',
+  requireAuth,
+  withAsync(async (req, res) => {
+    // Only the author can delete
+    const { error } = await supabase
+      .from('wishes')
+      .delete()
+      .eq('id', req.params.id)
+      .eq('user_id', req.userId);
+    if (error) throw error;
+    return res.status(204).send();
+  })
+);
+
+// ═══════════════════════════════════════════════════════════════
+// Daily Mood
+// ═══════════════════════════════════════════════════════════════
+const VALID_MOODS = new Set(['happy', 'calm', 'sad', 'anxious', 'angry']);
+const MOOD_NOTE_MAX_LENGTH = 500;
+
+const mapDailyMood = (row, authorMap) => {
+  if (!row) return null;
+  const author = authorMap?.get(row.user_id) || null;
+  return {
+    id: row.id,
+    mood: row.mood,
+    note: row.note || null,
+    date: row.entry_date,
+    userId: row.user_id,
+    author: author
+      ? { id: author.id, name: author.name, email: author.email, avatar: author.avatar, gender: author.gender }
+      : null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+};
+
+router.get(
+  '/mood',
+  requireAuth,
+  withAsync(async (req, res) => {
+    const { data: user, error: userError } = await supabase
+      .from('users')
+      .select('id,partner_id')
+      .eq('id', req.userId)
+      .single();
+    if (userError) throw userError;
+
+    const sharedIds = buildSharedUserIds(user);
+    const { data: rows, error } = await supabase
+      .from('daily_mood_entries')
+      .select('*')
+      .in('user_id', sharedIds)
+      .order('entry_date', { ascending: false })
+      .limit(90);
+    if (error) throw error;
+
+    const [authorMap, fuzzyFlags] = await Promise.all([
+      loadUserMapByIds(sharedIds),
+      loadFuzzyHealthFlags(sharedIds),
+    ]);
+
+    const entries = (rows || []).map((r) =>
+      redactMoodEntry(mapDailyMood(r, authorMap), r.user_id === req.userId, Boolean(fuzzyFlags.get(r.user_id)))
+    );
+
+    return res.json({ entries });
+  })
+);
+
+router.post(
+  '/mood',
+  requireAuth,
+  withAsync(async (req, res) => {
+    const moodRaw = typeof req.body?.mood === 'string' ? req.body.mood.trim().toLowerCase() : '';
+    if (!VALID_MOODS.has(moodRaw)) {
+      throw buildHttpError(400, 'mood 必须是 happy/calm/sad/anxious/angry 之一');
+    }
+    const noteRaw = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
+    const note = noteRaw.slice(0, MOOD_NOTE_MAX_LENGTH) || null;
+    const dateStr = parseOptionalStrictDate(req.body?.date, 'date');
+    const entryDate = dateStr || new Date().toISOString().slice(0, 10);
+
+    const { data, error } = await supabase
+      .from('daily_mood_entries')
+      .upsert(
+        { user_id: req.userId, mood: moodRaw, note, entry_date: entryDate },
+        { onConflict: 'user_id,entry_date' }
+      )
+      .select('*')
+      .single();
+    if (error) throw error;
+
+    const authorMap = await loadUserMapByIds([req.userId]);
+    return res.json({ entry: mapDailyMood(data, authorMap) });
+  })
+);
+
+router.delete(
+  '/mood/:date',
+  requireAuth,
+  withAsync(async (req, res) => {
+    const dateStr = parseStrictDateOnlyString(req.params.date);
+    if (!dateStr) throw buildHttpError(400, 'date 参数无效，必须是 YYYY-MM-DD');
+    const { error } = await supabase
+      .from('daily_mood_entries')
+      .delete()
+      .eq('user_id', req.userId)
+      .eq('entry_date', dateStr);
+    if (error) throw error;
+    return res.status(204).send();
+  })
+);
+
+// ═══════════════════════════════════════════════════════════════
+// Thumbkiss (real-time via polling)
+// ═══════════════════════════════════════════════════════════════
+const THUMBKISS_WINDOW_SECONDS = 30;
+
+const mapThumbkissSession = (row) => {
+  if (!row) return null;
+  return {
+    id: row.id,
+    initiatorId: row.initiator_id,
+    receiverId: row.receiver_id,
+    status: row.status,
+    initiatorPressedAt: row.initiator_pressed_at || null,
+    receiverPressedAt: row.receiver_pressed_at || null,
+    completedAt: row.completed_at || null,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+  };
+};
+
+// Initiate a thumbkiss — sends to partner
+router.post(
+  '/thumbkiss/initiate',
+  requireAuth,
+  withAsync(async (req, res) => {
+    const { data: user, error: userError } = await supabase
+      .from('users')
+      .select('id,partner_id')
+      .eq('id', req.userId)
+      .single();
+    if (userError) throw userError;
+    if (!user?.partner_id) {
+      throw buildHttpError(400, '尚未绑定伴侣，无法发起 Thumbkiss');
+    }
+
+    // Reuse an active session between this pair (either direction) so both
+    // sides converge on the same sessionId when they press at the same time.
+    const { data: active, error: activeError } = await supabase
+      .from('thumbkiss_sessions')
+      .select('*')
+      .or(
+        `and(initiator_id.eq.${req.userId},receiver_id.eq.${user.partner_id}),and(initiator_id.eq.${user.partner_id},receiver_id.eq.${req.userId})`
+      )
+      .in('status', ['pending', 'connected'])
+      .gte('expires_at', nowIso())
+      .order('created_at', { ascending: false })
+      .limit(1);
+    if (activeError) throw activeError;
+    if (active && active.length > 0) {
+      return res.json({ session: mapThumbkissSession(active[0]) });
+    }
+
+    // Expire any stale pending sessions initiated by me
+    await supabase
+      .from('thumbkiss_sessions')
+      .update({ status: 'expired' })
+      .eq('initiator_id', req.userId)
+      .in('status', ['pending', 'connected']);
+
+    const { data, error } = await supabase
+      .from('thumbkiss_sessions')
+      .insert({
+        initiator_id: req.userId,
+        receiver_id: user.partner_id,
+        status: 'pending',
+        expires_at: new Date(Date.now() + THUMBKISS_WINDOW_SECONDS * 1000).toISOString(),
+      })
+      .select('*')
+      .single();
+    if (error) throw error;
+
+    return res.json({ session: mapThumbkissSession(data) });
+  })
+);
+
+// Poll for incoming thumbkiss
+router.get(
+  '/thumbkiss/pending',
+  requireAuth,
+  withAsync(async (req, res) => {
+    const { data: rows, error } = await supabase
+      .from('thumbkiss_sessions')
+      .select('*')
+      .eq('receiver_id', req.userId)
+      .in('status', ['pending', 'connected'])
+      .is('receiver_pressed_at', null)
+      .gte('expires_at', nowIso())
+      .order('created_at', { ascending: false })
+      .limit(1);
+    if (error) throw error;
+
+    return res.json({ session: rows && rows.length > 0 ? mapThumbkissSession(rows[0]) : null });
+  })
+);
+
+// Press — record timestamp for either side
+router.post(
+  '/thumbkiss/:id/press',
+  requireAuth,
+  withAsync(async (req, res) => {
+    const { data: session, error: fetchError } = await supabase
+      .from('thumbkiss_sessions')
+      .select('*')
+      .eq('id', req.params.id)
+      .single();
+    if (fetchError) throw fetchError;
+    if (!session) throw buildHttpError(404, 'Thumbkiss 会话不存在');
+
+    if (session.status === 'expired') {
+      throw buildHttpError(400, 'Thumbkiss 会话已过期');
+    }
+
+    const now = nowIso();
+    const patch = {};
+    let bothPressed = false;
+
+    if (session.initiator_id === req.userId && !session.initiator_pressed_at) {
+      patch.initiator_pressed_at = now;
+    } else if (session.receiver_id === req.userId && !session.receiver_pressed_at) {
+      patch.receiver_pressed_at = now;
+    }
+
+    // Check if both have pressed (considering the patch we're about to apply)
+    const initiatorPressed = patch.initiator_pressed_at || session.initiator_pressed_at;
+    const receiverPressed = patch.receiver_pressed_at || session.receiver_pressed_at;
+    bothPressed = Boolean(initiatorPressed && receiverPressed);
+
+    if (bothPressed) {
+      patch.status = 'completed';
+      patch.completed_at = now;
+    } else if (initiatorPressed || receiverPressed) {
+      patch.status = 'connected';
+    }
+
+    const { data: updated, error: updateError } = await supabase
+      .from('thumbkiss_sessions')
+      .update(patch)
+      .eq('id', req.params.id)
+      .select('*')
+      .single();
+    if (updateError) throw updateError;
+
+    return res.json({ session: mapThumbkissSession(updated) });
+  })
+);
+
+// Check status of a specific session
+router.get(
+  '/thumbkiss/:id',
+  requireAuth,
+  withAsync(async (req, res) => {
+    const { data: session, error } = await supabase
+      .from('thumbkiss_sessions')
+      .select('*')
+      .eq('id', req.params.id)
+      .or(`initiator_id.eq.${req.userId},receiver_id.eq.${req.userId}`)
+      .single();
+    if (error) throw error;
+
+    // Auto-expire if past expires_at and still pending/connected
+    if (
+      session &&
+      (session.status === 'pending' || session.status === 'connected') &&
+      new Date(session.expires_at) < new Date()
+    ) {
+      const { data: expired, error: expError } = await supabase
+        .from('thumbkiss_sessions')
+        .update({ status: 'expired' })
+        .eq('id', req.params.id)
+        .select('*')
+        .single();
+      if (expError) throw expError;
+      return res.json({ session: mapThumbkissSession(expired) });
+    }
+
+    return res.json({ session: mapThumbkissSession(session) });
+  })
+);
+
+// ─── Web Push：PWA 通知「想你了」（Word 需求 §5.2）────────────
+// 没有配 VAPID 密钥时整块功能返回 503，前端据此隐藏入口，其它接口不受影响。
+
+router.get(
+  '/push/public-key',
+  withAsync(async (_req, res) => {
+    if (!isPushEnabled()) {
+      throw notConfiguredError();
+    }
+    return res.json({ publicKey: config.push.publicKey });
+  })
+);
+
+router.get(
+  '/push/status',
+  requireAuth,
+  withAsync(async (req, res) => {
+    if (!isPushEnabled()) {
+      return res.json({ configured: false, subscribed: false, deviceCount: 0 });
+    }
+    const { data, error } = await supabase
+      .from('push_subscriptions')
+      .select('id')
+      .eq('user_id', req.userId);
+    if (error) throw error;
+    const deviceCount = data?.length || 0;
+    return res.json({ configured: true, subscribed: deviceCount > 0, deviceCount });
+  })
+);
+
+router.post(
+  '/push/subscribe',
+  requireAuth,
+  withAsync(async (req, res) => {
+    if (!isPushEnabled()) {
+      throw notConfiguredError();
+    }
+    let subscription;
+    try {
+      subscription = normalizeSubscription(req.body);
+    } catch (error) {
+      throw buildHttpError(400, error.message);
+    }
+
+    // endpoint 是设备级唯一键：同一台设备换账号登录时必须改绑，而不是插一条新的，
+    // 否则前一个账号会一直收到后一个账号的通知。
+    const { error } = await supabase.from('push_subscriptions').upsert(
+      {
+        user_id: req.userId,
+        endpoint: subscription.endpoint,
+        p256dh: subscription.p256dh,
+        auth: subscription.auth,
+        user_agent: String(req.get('user-agent') || '').slice(0, 200) || null,
+        last_seen_at: nowIso(),
+      },
+      { onConflict: 'endpoint' }
+    );
+    if (error) throw error;
+
+    return res.json({ ok: true });
+  })
+);
+
+const unsubscribeHandler = withAsync(async (req, res) => {
+  const endpoint = String(req.body?.endpoint || '').trim();
+  if (!endpoint) throw buildHttpError(400, 'endpoint 不能为空');
+
+  // 只删自己的订阅：别的账号把同一 endpoint 绑定了，也不该被我删掉。
+  const { error } = await supabase
+    .from('push_subscriptions')
+    .delete()
+    .eq('user_id', req.userId)
+    .eq('endpoint', endpoint);
+  if (error) throw error;
+
+  return res.json({ ok: true });
+});
+
+router.delete('/push/unsubscribe', requireAuth, unsubscribeHandler);
+router.post('/push/unsubscribe', requireAuth, unsubscribeHandler);
+
+router.post(
+  '/push/nudge',
+  requireAuth,
+  withAsync(async (req, res) => {
+    if (!isPushEnabled()) {
+      throw notConfiguredError();
+    }
+
+    const { data: user, error: userError } = await supabase
+      .from('users')
+      .select('id,name,partner_id')
+      .eq('id', req.userId)
+      .single();
+    if (userError) throw userError;
+    if (!user?.partner_id) {
+      throw buildHttpError(400, '尚未绑定伴侣，无法发送「想你了」');
+    }
+
+    const cooldown = checkNudgeCooldown(req.userId);
+    if (!cooldown.allowed) {
+      // 直接回 429，而不是 throw：错误处理器只透出 message，
+      // 前端需要 retryAfterSeconds 才能显示倒计时。
+      return res.status(429).json({
+        error: `刚戳过啦，${cooldown.retryAfterSeconds} 秒后再试`,
+        retryAfterSeconds: cooldown.retryAfterSeconds,
+      });
+    }
+
+    const senderName = String(user.name || '').trim() || '你的另一半';
+    const result = await sendPushToUser(user.partner_id, {
+      title: '想你了',
+      body: `${senderName} 想你了 💗`,
+      tag: 'gifts-nudge',
+      url: '/?view=timeline',
+      sentAt: nowIso(),
+    });
+
+    if (result.sent > 0) markNudgeSent(req.userId);
+
+    // 对外只暴露两种失败原因：对方没开通知 / 投递失败。内部代码不外泄。
+    const reason =
+      result.sent > 0
+        ? undefined
+        : result.skipped === 'no_subscription'
+          ? 'partner_has_no_subscription'
+          : result.skipped || 'delivery_failed';
+
+    return res.json({
+      delivered: result.sent > 0,
+      devices: result.sent,
+      pruned: result.pruned,
+      failed: result.failed,
+      reason,
+    });
   })
 );
 

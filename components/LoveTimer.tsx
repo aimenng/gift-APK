@@ -15,30 +15,50 @@ interface TimeLeft {
     seconds: number;
 }
 
+/**
+ * Calendar-accurate year/day breakdown.
+ * Instead of dividing by 365.25 ms (which drifts on leap years and DST),
+ * we use dayjs to compute whole calendar years from the start date,
+ * then compute the remaining days/hours/minutes/seconds from the
+ * most recent anniversary.
+ */
+const computeTimeLeft = (startDate: string): TimeLeft => {
+  const start = dayjs(startDate).startOf('day');
+  const now = getNow();
+
+  if (now.isBefore(start)) {
+    return { years: 0, days: 0, hours: 0, minutes: 0, seconds: 0 };
+  }
+
+  // Whole calendar years elapsed (no plugin needed — pure dayjs comparison)
+  let years = 0;
+  let anniversary = start;
+  while (true) {
+    const next = anniversary.add(1, 'year');
+    if (next.isAfter(now, 'day')) break;
+    anniversary = next;
+    years += 1;
+  }
+
+  // Remaining days from the most recent anniversary to today
+  const days = now.diff(anniversary.startOf('day'), 'day');
+
+  // Time-of-day breakdown
+  const startOfToday = now.startOf('day');
+  const hours = now.diff(startOfToday, 'hour') % 24;
+  const minutes = now.diff(startOfToday, 'minute') % 60;
+  const seconds = now.diff(startOfToday, 'second') % 60;
+
+  return { years, days, hours, minutes, seconds };
+};
+
 export const LoveTimer: React.FC<LoveTimerProps> = ({ startDate, size = 'normal' }) => {
     const [timeLeft, setTimeLeft] = useState<TimeLeft>({ years: 0, days: 0, hours: 0, minutes: 0, seconds: 0 });
 
     useEffect(() => {
-        const calculateTimeLeft = () => {
-            // new Date('YYYY-MM-DD') parses as UTC midnight, which would make this counter
-            // disagree with calculateDaysTogether (local midnight) shown next to it.
-            const start = dayjs(startDate).startOf('day').valueOf();
-            const now = getNow().valueOf();
-            const difference = now - start;
-
-            if (difference > 0) {
-                const years = Math.floor(difference / (1000 * 60 * 60 * 24 * 365.25));
-                const days = Math.floor((difference % (1000 * 60 * 60 * 24 * 365.25)) / (1000 * 60 * 60 * 24));
-                const hours = Math.floor((difference % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-                const minutes = Math.floor((difference % (1000 * 60 * 60)) / (1000 * 60));
-                const seconds = Math.floor((difference % (1000 * 60)) / 1000);
-
-                setTimeLeft({ years, days, hours, minutes, seconds });
-            }
-        };
-
-        calculateTimeLeft();
-        const timer = setInterval(calculateTimeLeft, 1000);
+        const update = () => setTimeLeft(computeTimeLeft(startDate));
+        update();
+        const timer = setInterval(update, 1000);
 
         return () => clearInterval(timer);
     }, [startDate]);

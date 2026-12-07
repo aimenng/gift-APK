@@ -2,6 +2,12 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { supabase } from './supabaseClient.js';
 
+// buildHttpError 本体放在零依赖的 httpErrors.js 里（纯逻辑模块要能被单测）。
+// 这里既要用它，也要把它转出去，让老的 import 点继续从 helpers 拿。
+import { buildHttpError } from './httpErrors.js';
+
+export { buildHttpError };
+
 const INVITE_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const OTP_RE = /^\d{6}$/;
@@ -11,12 +17,6 @@ const INVITE_CODE_RE = /^GIFT-[A-Z0-9]{4}$/;
 // randomly generated GIFT-XXXX code.
 const FIXED_INVITE_CODE_BY_EMAIL = config.fixedInviteCodes;
 const SPECIAL_INVITE_CODES = new Set(Object.values(FIXED_INVITE_CODE_BY_EMAIL));
-
-export const buildHttpError = (status, message) => {
-  const error = new Error(message);
-  error.status = status;
-  return error;
-};
 
 export const withAsync = (handler) => async (req, res, next) => {
   try {

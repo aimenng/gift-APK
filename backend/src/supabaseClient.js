@@ -30,6 +30,10 @@ const isRetriableNetworkError = (error) => {
 };
 
 const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+// Response 的构造器拒绝给这些状态码塞 body（哪怕是空字符串）。PostgREST 的 DELETE
+// 默认就回 204，所以这里必须保留"没有 body"的语义，否则每次删除都会在重新包装响应
+// 时炸成 500 —— 而库里那行其实已经删掉了，客户端看到一个失败却查不到痕迹。
+const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304]);
 
 const robustFetch = async (url, options = {}) => {
   const method = String(options?.method || 'GET').toUpperCase();
@@ -59,6 +63,13 @@ const robustFetch = async (url, options = {}) => {
         timeoutMs,
         `SUPABASE_BODY_TIMEOUT_${timeoutMs}`
       );
+      if (NULL_BODY_STATUSES.has(response.status)) {
+        return new Response(null, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers,
+        });
+      }
       return new Response(bodyText, {
         status: response.status,
         statusText: response.statusText,

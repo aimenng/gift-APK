@@ -41,6 +41,8 @@ interface AppContextType {
   deleteEvent: (id: string) => Promise<void>;
   togetherDate: string;
   updateTogetherDate: (date: string) => Promise<void>;
+  fuzzyHealthMode: boolean;
+  updateFuzzyHealthMode: (enabled: boolean) => Promise<void>;
   isConnected: boolean;
   inviteCode: string | null;
   boundInviteCode: string | null;
@@ -67,6 +69,7 @@ interface AppStateResponse {
     isConnected: boolean;
     inviteCode: string | null;
     boundInviteCode: string | null;
+    fuzzyHealthMode?: boolean;
   };
 }
 
@@ -92,6 +95,7 @@ const DEFAULT_CONNECTION = {
   inviteCode: null as string | null,
   boundInviteCode: null as string | null,
   togetherDate: '2021-10-12',
+  fuzzyHealthMode: false,
 };
 type CloudSyncMode = 'full' | 'light';
 
@@ -253,6 +257,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     inviteCode: string | null;
     boundInviteCode: string | null;
     togetherDate: string;
+    fuzzyHealthMode: boolean;
   }>(DEFAULT_CONNECTION);
   const [hasCloudSession, setHasCloudSession] = useState<boolean>(() => Boolean(getAuthToken()));
   const [pendingBindingRequests, setPendingBindingRequests] = useState<PendingBindingRequest[]>([]);
@@ -337,6 +342,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           inviteCode: firstPage.settings.inviteCode || null,
           boundInviteCode: firstPage.settings.boundInviteCode || null,
           togetherDate: firstPage.settings.togetherDate || DEFAULT_CONNECTION.togetherDate,
+          fuzzyHealthMode: Boolean(firstPage.settings.fuzzyHealthMode),
         });
       }
 
@@ -606,6 +612,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       togetherDate: response.settings.togetherDate || prev.togetherDate,
     }));
   };
+
+  /**
+   * 「模糊健康模式」：开启后对方只能看到「需要照顾」，看不到具体情绪和经期细节。
+   * 抹除由服务端完成，本函数只负责把开关状态同步到云端与本地。
+   */
+  const updateFuzzyHealthMode = async (enabled: boolean) => {
+    if (!hasActiveSession()) {
+      throw new Error('请先登录后再修改隐私设置');
+    }
+    const previous = connectionState.fuzzyHealthMode;
+    setConnectionState((prev) => ({ ...prev, fuzzyHealthMode: enabled }));
+    try {
+      const response = await apiPatch<{ settings: AppStateResponse['settings'] }>(
+        '/settings/privacy',
+        { fuzzyHealthMode: enabled }
+      );
+      setConnectionState((prev) => ({
+        ...prev,
+        fuzzyHealthMode: Boolean(response.settings.fuzzyHealthMode),
+      }));
+    } catch (error) {
+      setConnectionState((prev) => ({ ...prev, fuzzyHealthMode: previous }));
+      throw error;
+    }
+  };
   const connect = async (code: string): Promise<ConnectResult> => {
     const inviteCode = normalizeInviteCodeInput(code);
     if (inviteCode.length < 6) {
@@ -764,6 +795,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteEvent,
         togetherDate: connectionState.togetherDate,
         updateTogetherDate,
+        fuzzyHealthMode: connectionState.fuzzyHealthMode,
+        updateFuzzyHealthMode,
         isConnected: connectionState.isConnected,
         inviteCode: connectionState.inviteCode,
         boundInviteCode: connectionState.boundInviteCode,

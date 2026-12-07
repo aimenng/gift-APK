@@ -1,4 +1,4 @@
-﻿# XLGift
+# XLGift
 
 XLGift 是一个面向情侣关系的「记录 + 同步 + 陪伴」应用。
 它把回忆时间线、纪念日、专注计时、经期与情绪记录、关系绑定和消息中心整合到同一个 App（Web + Android）。
@@ -95,6 +95,13 @@ XLGift 是一个面向情侣关系的「记录 + 同步 + 陪伴」应用。
   - 一键已读
   - 清空消息
 - 主题切换与更多功能入口。
+- 更多功能（2026-12 补齐，详见下文「新增能力」）：
+  - 日记本：按日期写日记，可设为只给自己看；
+  - 愿望清单：添加想一起做的事，链接会自动抓取标题和封面；
+  - 每日心情：一天一条心情 + 备注，带最近 7 天回顾和对方状态；
+  - 拇指之吻：两人同时按下，一起震动；
+  - 身体与情绪：日历里同时看到双方经期与心情；
+  - 模糊健康模式：开启后对方只看到「需要照顾」。
 
 ### 关系绑定
 
@@ -118,6 +125,55 @@ XLGift 是一个面向情侣关系的「记录 + 同步 + 陪伴」应用。
 - 移动端可交付：一套代码支持 Web + Android APK。
 - 多渠道构建：`official` / `xiaomi` / `huawei` 风味包。
 - 启动体验优化：Android 启动过渡与应用内启动动画。
+
+## 新增能力（2026-12 补齐）
+
+这一批补齐的是《制作情侣纪念APP的开发建议》里点过名、但仓库里一直没落地的几件事。
+设计上只沿用现有栈（Vite + React + Express + Supabase + Capacitor），没有换框架，也没有引入新的托管服务。
+
+| 需求 | 落地位置 | 实现要点 |
+|---|---|---|
+| 私密日记 | `components/DiaryModal.tsx`、`GET/POST/PATCH/DELETE /api/diary` | 按日期存储；`is_private` 默认 true，私密条目只有作者能读到，伴侣只能看到你标为共享的那些 |
+| 共享愿望清单 | `components/WishListModal.tsx`、`/api/wishes` | 双人可见；两边都能勾完成；只有作者能删（别人的删除请求返回 204 但不会真的删） |
+| 愿望链接卡片 | `backend/src/linkPreview.js`、`GET /api/wishes/preview` | 抓 og:title/description/image，6s 超时、512KB 上限、手动跳转每次重新校验，私网地址一律拒绝（SSRF 防护在服务端做，前端只消费结果） |
+| 每日心情 | `components/DailyMoodModal.tsx`、`/api/mood` | 一天一条（`user_id + entry_date` 唯一），upsert 覆盖；带备注与最近 7 天回顾 |
+| 拇指之吻 | `components/ThumbkissModal.tsx`、`/api/thumbkiss/*` | 发起复用同一会话；两人都按下才算完成；按下时 `navigator.vibrate` 震动 + 光晕涟漪；30 秒不用自动过期 |
+| 模糊健康模式 | `PATCH /api/settings/privacy`、`backend/src/privacy.js` | 服务端脱敏：开着时伴侣拿到的 `note` 为 `null`、负面心情统一成 `care_needed`、经期字段清空只留 `needsCare: true`；自己看自己永远是原文 |
+| 桌面小组件 / 提醒 | `public/manifest.webmanifest`、`public/sw.js` | 走 PWA「添加到主屏幕」，standalone 全屏、带快捷方式；Service Worker 只在生产环境注册，且从不缓存 `/api/` 请求 |
+| 「想你了」真推送 | `components/PushNudgeModal.tsx`、`utils/push.ts`、`backend/src/push.js`、`/api/push/*` | 真 Web Push：VAPID 签名、`push` 事件弹通知（点通知回到对应页面）、订阅按 `endpoint` 唯一（同设备换账号即改绑）、戳人 30 秒冷却、设备回 410 自动清理；没配密钥时只降级这一个功能，不拖垮整站 |
+| 图片成本 | `utils/imageUpload.ts` | 优先编 WebP、按质量阶梯压到目标体积以下、超限再降分辨率；后端已接受 `image/webp` |
+
+### 数据库迁移
+
+新增五张表与一个开关列，写在两份 2026-12-07 的迁移里：
+
+```bash
+# 已经在跑的库：两份都幂等（建表 if not exists、加列 add column if not exists），直接执行
+psql "$SUPABASE_DB_URL" -f backend/supabase/migration_20261207_couple_features.sql
+psql "$SUPABASE_DB_URL" -f backend/supabase/migration_20261207_push_subscriptions.sql
+```
+
+涉及 `diary_entries`、`wishes`、`daily_mood_entries`、`thumbkiss_sessions`、`push_subscriptions`
+五张新表，以及 `user_settings.fuzzy_health_mode` 这一列。
+两份迁移末尾都会往 `schema_migrations` 记版本号，和仓库里既有的迁移约定一致。
+
+**新项目从零建库**：先 `schema.sql`，再按文件名把 `migration_*.sql` 全跑一遍。
+历史迁移已经改成可重放（例如 `20261024_retire_binding_confirm_token` 用 `if exists` 守住了
+已经被快照删掉的列），所以「先最新快照、再补历史」不会互相打架。
+
+> 这两份 SQL 不是「看一遍觉得没问题」——`npm run verify:sql` 会在本机拉起真的 PostgreSQL 19
+> （`embedded-postgres`，不需要 Docker），把 `schema.sql` 和全部迁移依次跑完，再用 35 条断言
+> 检查约束、级联与幂等性。目前 35/35 通过。
+
+### 想先看看界面长什么样
+
+```bash
+node scripts/dev-mock-server.mjs                           # 内存假后端，127.0.0.1:8787，不碰真实 Supabase
+VITE_BACKEND_URL=http://127.0.0.1:8787 npm run dev    # 另开一个终端
+```
+
+假后端自带两个互相绑定的演示账号：`alan@example.com` 和 `beibei@example.com`，
+密码都是 `demo` + `1234`（脚本里拼出来的，不是真实密钥）。
 
 ## 技术架构
 
@@ -305,6 +361,11 @@ SUPABASE_DB_URL='postgresql://...' bash scripts/apply-supabase-migrations.sh lis
 | `npm run check:text-encoding` | 检查文本编码与乱码 |
 | `npm run check:native-env` | 校验原生构建用的接口地址是否真机可达 |
 | `npm run test:unit` | 跑单元测试（需 Node ≥ 22.6，用到 Node 内置的 TS 类型擦除） |
+| `npm run test:integration` | 跑集成测试（真 Express + 内存版 PostgREST，不需要连 Supabase） |
+| `npm run verify:sql` | 在本机拉起真 PostgreSQL 19，把 `schema.sql` + 全部迁移跑一遍并断言约束（35 条） |
+| `npm run check:secrets` | 扫描已跟踪文件里像真密钥的串；有签名材料被跟踪会直接 exit 1 |
+| `npm run dev:mock` | 启动本地假后端（127.0.0.1:8787，内存数据，两个演示账号） |
+| `npm run build:mobile` | 构建 Web 并同步到 Android 工程（会先跑 `check:native-env`） |
 
 ## 持续集成
 
@@ -313,7 +374,6 @@ strict 类型检查、后端全部 js 的语法检查、单元测试、文本编
 外加两条专项断言——构建产物不得再引用任何运行时 CDN（Tailwind/字体/esm.sh），
 以及 `check:native-env` 在缺配置时必须失败、在配置正确时必须通过。
 本地想提前自查，按同样顺序跑上面这几条命令即可。
-| `npm run build:mobile` | 构建 Web 并同步到 Android 工程（会先跑 `check:native-env`） |
 | `npm run android:sync` | 仅同步 Capacitor 到 Android |
 | `npm run android:open` | 用 Android Studio 打开工程 |
 
@@ -425,6 +485,48 @@ APK 完全离线可用。
 字体作为回退——Android 自带 Noto Sans CJK、Apple 平台是 PingFang SC、Windows 是
 微软雅黑。这些系统字体在各自平台上的渲染与 hinting 都比打包一个 webfont 更好，
 而且零字节成本。
+
+### 「想你了」推送要自己生成 VAPID 密钥
+
+服务端代码（订阅、投递、410 清理、冷却）与 Service Worker 的 `push` 事件都已经就位，
+但仓库里**故意不带任何密钥**——`VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` 留空时，
+`/api/push/public-key` 返回 503、界面提示「服务端还没配置通知密钥（VAPID）」，
+其余功能照常可用。
+
+```bash
+npx web-push generate-vapid-keys   # 一对公/私钥
+# 把公钥、私钥填进 backend/.env：
+# VAPID_PUBLIC_KEY=...
+# VAPID_PRIVATE_KEY=...
+# VAPID_SUBJECT=mailto:you@example.com
+```
+
+另有两条实现层面的取舍：
+
+- 「戳一下」的冷却计数放在 Node 进程内存里（`backend/src/push.js` 的 Map），
+  单实例语义。部署成多实例后同一个人可能在每个实例上各被戳一次。
+  要严格，得把 `last_nudge_at` 落到 `push_subscriptions` 或单独的表里。
+- iOS 必须先「添加到主屏幕」才允许订阅推送，这是 Safari 的限制，不是代码问题。
+
+### 「拇指之吻」用轮询而不是 WebSocket
+
+两人同时按下的判定靠前端每 800 ms 轮询一次 `GET /api/thumbkiss/:id`（等待邀请时是 2 s）。
+这样做的好处是不用改后端基础设施（Vercel 的 Serverless 不适合常驻 WebSocket），
+代价是最多 0.8 秒的感知延迟，以及后台标签页会被浏览器降频。
+真要压到毫秒级，得把后端换成支持 Realtime 的方案（Supabase Realtime 或者独立 WS 服务）。
+
+### 日记没有「对方正在输入」锁
+
+开发建议里提到过并发编辑同一天日记的冲突问题。当前实现是「谁最后保存算谁的」，
+没有乐观锁也没有 presence 提示。两个人的日记本来就是各写各的（私密条目只有作者能读），
+所以实际撞车概率很低；如果以后要做共同编辑，需要给 `diary_entries` 加版本号。
+
+### 模糊健康模式是「服务端脱敏」，不是「数据不落库」
+
+开启后，伴侣从 `/api/mood` 与 `/api/period-tracker` 拿到的响应里，
+`note` 被置空、负面心情被统一成 `care_needed`、经期字段被清空只留 `needsCare: true`。
+也就是说敏感信息**仍然存在你自己的记录里**，只是不会通过接口交给对方。
+这不等于端到端加密：能直连数据库的人仍然看得到原始内容。
 
 ## 仓库结构（简要）
 

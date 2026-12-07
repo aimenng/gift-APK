@@ -44,6 +44,10 @@ jobs:
       - name: Text encoding check
         run: npm run check:text-encoding
 
+      # Fails on a tracked signing keystore or a high-confidence key literal.
+      - name: Secret scan
+        run: npm run check:secrets
+
       - name: Production build
         run: npm run build
 

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "dev:frontend": "vite",
+    "dev:mock": "node scripts/dev-mock-server.mjs",
     "dev:backend": "node backend/src/index.js",
     "dev:full": "concurrently --kill-others-on-fail --names backend,frontend --prefix-colors cyan,magenta \"npm run dev:backend\" \"npm run dev:frontend\"",
     "migrate:images": "node backend/scripts/migrateInlineMemoriesToStorage.js",
@@ -14,9 +15,12 @@
     "preview": "vite preview",
     "check:text-encoding": "node scripts/check-text-encoding.mjs",
     "check:native-env": "node scripts/check-native-env.mjs",
-    "test:unit": "node scripts/test-focus-pending-sessions.mjs && node scripts/test-memory-pagination.mjs",
-    "test:integration": "node scripts/test-auth-enumeration.mjs",
-    "test:migrations": "bash scripts/test-migration-runner.sh",
+    "test:unit": "node scripts/test-focus-pending-sessions.mjs && node scripts/test-memory-pagination.mjs && node scripts/test-couple-privacy.mjs && node scripts/test-link-preview.mjs",
+    "test:integration": "node scripts/test-auth-enumeration.mjs && node scripts/test-couple-features.mjs && node scripts/test-push.mjs && node scripts/test-push-disabled.mjs",
+    "check:secrets": "node scripts/scan-tracked-secrets.cjs",
+    "probe:supabase": "node scripts/probe-supabase.cjs",
+    "verify:sql": "node scripts/verify-db-migration.mjs",
+    "test:migrations": "node scripts/verify-db-migration.mjs",
     "test": "npm run test:unit && npm run test:integration && npm run test:migrations",
     "build:mobile": "npm run check:native-env && npm run build && npx cap sync android",
     "android:sync": "npx cap sync android",
@@ -47,10 +51,11 @@
     "lucide-react": "^0.563.0",
     "nodemailer": "^8.0.1",
     "react": "^19.2.4",
-    "react-dom": "^19.2.4"
+    "react-dom": "^19.2.4",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
-    "@capacitor/cli": "^7.5.0",
+    "@capacitor/cli": "^8.6.3",
     "@types/node": "^22.14.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

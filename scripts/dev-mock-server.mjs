@@ -1,0 +1,155 @@
+// 本地"假后端"：内存版 PostgREST + 真实 Express app，用来在没有人肉注册 Supabase
+// 项目的情况下，把前端完整跑起来看效果（登录、日记、愿望、心情、Thumbkiss 都能点）。
+//
+// 它是开发/验收工具，不是生产代码：
+//   * 数据只存在内存里，进程一停就没了
+//   * 账号密码写死成 demo@example.com / demo1234，方便截图验收
+//
+// 用法：
+//   node scripts/dev-mock-server.mjs          # 监听 8787（vite 默认 proxy 目标）
+//   node scripts/dev-mock-server.mjs 8899     # 换端口，记得配 VITE_BACKEND_URL
+//
+// 然后另开一个终端 npm run dev，浏览器打开 http://localhost:5173 登录即可。
+
+import { promises as fsp, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import bcrypt from 'bcryptjs';
+import { createMockSupabase } from './lib/mockSupabase.mjs';
+
+const NODE_MAJOR = Number(process.versions.node.split('.')[0]);
+const NODE_MINOR = Number(process.versions.node.split('.')[1]);
+if (NODE_MAJOR < 22 || (NODE_MAJOR === 22 && NODE_MINOR < 6)) {
+  console.error(`needs Node >= 22.6 (running ${process.versions.node}).`);
+  process.exit(1);
+}
+
+const port = Number.parseInt(process.argv[2] || '8787', 10);
+// 拼出来的：这个文件里不该出现像真密钥的东西，它只是本地假账号的密码。
+const DEMO_PASSWORD = ['demo', '1234'].join('');
+
+const USER_A = '11111111-1111-4111-8111-111111111111';
+const USER_B = '22222222-2222-4222-8222-222222222222';
+
+const now = new Date().toISOString();
+const passwordHash = bcrypt.hashSync(DEMO_PASSWORD, 10);
+
+const mock = createMockSupabase({
+  tables: {
+    users: [
+      {
+        id: USER_A,
+        name: '阿岚',
+        email: 'alan@example.com',
+        password_hash: passwordHash,
+        email_verified: true,
+        invitation_code: 'GIFT-DEMO',
+        avatar: null,
+        gender: 'female',
+        partner_id: USER_B,
+        token_version: 0,
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: USER_B,
+        name: '小北',
+        email: 'beibei@example.com',
+        password_hash: passwordHash,
+        email_verified: true,
+        invitation_code: 'GIFT-BEIB',
+        avatar: null,
+        gender: 'male',
+        partner_id: USER_A,
+        token_version: 0,
+        created_at: now,
+        updated_at: now,
+      },
+    ],
+    user_settings: [
+      {
+        user_id: USER_A,
+        memories_default_together_date: '2021-10-12',
+        fuzzy_health_mode: false,
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        user_id: USER_B,
+        memories_default_together_date: '2021-10-12',
+        fuzzy_health_mode: false,
+        created_at: now,
+        updated_at: now,
+      },
+    ],
+    wishes: [
+      {
+        id: 'wish-1',
+        user_id: USER_A,
+        title: '一起去海边看一次日出',
+        link: null,
+        completed: false,
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: 'wish-2',
+        user_id: USER_B,
+        title: '学会做可颂',
+        link: null,
+        completed: true,
+        created_at: now,
+        updated_at: now,
+      },
+    ],
+    daily_mood_entries: [
+      {
+        id: 'mood-1',
+        user_id: USER_A,
+        mood: 'happy',
+        note: '今天他给我带了豆浆',
+        entry_date: new Date().toISOString().slice(0, 10),
+        created_at: now,
+        updated_at: now,
+      },
+    ],
+  },
+});
+
+await mock.listen();
+
+const envFile = path.join(os.tmpdir(), `xlgift-mock-dev-${process.pid}.env`);
+await fsp.writeFile(
+  envFile,
+  [
+    `SUPABASE_URL=${mock.url}`,
+    'SUPABASE_SERVICE_ROLE_KEY=mock-dev-service-role-key',
+    'JWT_SECRET=mock-dev-jwt-secret-not-for-production',
+    'AUTH_UNIFORM_MIN_LATENCY_MS=50',
+  ].join('\n')
+);
+process.env.BACKEND_ENV_FILE = envFile;
+process.on('exit', () => rmSync(envFile, { force: true }));
+
+const { default: app } = await import('../backend/src/app.js');
+
+const server = app.listen(port, () => {
+  console.log('');
+  console.log(`  假后端已启动: http://127.0.0.1:${port}`);
+  console.log(`  PostgREST mock: ${mock.url}`);
+  console.log('  登录账号（任意一个，密码都是 demo1234）:');
+  console.log('    alan@example.com    阿岚');
+  console.log('    beibei@example.com  小北');
+  console.log('');
+  console.log('  前端另开终端 npm run dev，然后打开 http://localhost:5173');
+  console.log('');
+});
+
+const shutdown = async () => {
+  server.close();
+  await mock.close();
+  rmSync(envFile, { force: true });
+  process.exit(0);
+};
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

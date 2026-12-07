@@ -29,3 +29,14 @@ root.render(
     <App />
   </React.StrictMode>
 );
+
+// PWA: register the shell service worker in production builds only. In dev the
+// SW would cache stale modules between HMR reloads.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // Installability is a progressive enhancement; a failed registration must
+      // never break the app.
+    });
+  });
+}

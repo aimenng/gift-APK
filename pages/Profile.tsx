@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import {
   Bell,
+  BellRing,
+  BookHeart,
   BrushCleaning,
   Copy,
   Edit2,
   Grid,
   HelpCircle,
   Heart,
+  HeartPulse,
   Link2,
   Mail,
   MessageSquare,
@@ -14,6 +17,9 @@ import {
   Send,
   Settings,
   Shield,
+  ShieldCheck,
+  Smile,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -27,6 +33,11 @@ import { useToast } from '../components/Toast';
 import { PeriodTracker } from '../components/PeriodTracker';
 import { PixelAvatarShowcase } from '../components/PixelAvatar';
 import { AnimatedAvatarShowcase } from '../components/AnimatedAvatar';
+import { DiaryModal } from '../components/DiaryModal';
+import { WishListModal } from '../components/WishListModal';
+import { DailyMoodModal } from '../components/DailyMoodModal';
+import { ThumbkissModal } from '../components/ThumbkissModal';
+import { PushNudgeModal } from '../components/PushNudgeModal';
 import { copyText } from '../utils/clipboard';
 
 // Set VITE_DEVELOPER_EMAIL in the Vercel dashboard or .env.production.local. VITE_* values
@@ -151,6 +162,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     boundInviteCode,
     togetherDate,
     updateTogetherDate,
+    fuzzyHealthMode,
+    updateFuzzyHealthMode,
     isConnected,
     pendingBindingRequests,
     refreshPendingBindingRequests,
@@ -166,6 +179,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [showPixelAvatar, setShowPixelAvatar] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
   const [showAnimatedAvatar, setShowAnimatedAvatar] = useState(false);
+  const [showDiary, setShowDiary] = useState(false);
+  const [showWishes, setShowWishes] = useState(false);
+  const [showMood, setShowMood] = useState(false);
+  const [showThumbkiss, setShowThumbkiss] = useState(false);
+  const [showNudge, setShowNudge] = useState(false);
   const [markAllReadBusy, setMarkAllReadBusy] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
   const [tempDate, setTempDate] = useState(togetherDate);
@@ -203,6 +221,16 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       showToast('已更新纪念日', 'success');
     } catch (error: any) {
       showToast(error?.message || '更新失败，请稍后重试', 'error');
+    }
+  };
+
+  const handleToggleFuzzyMode = async () => {
+    const next = !fuzzyHealthMode;
+    try {
+      await updateFuzzyHealthMode(next);
+      showToast(next ? '已开启模糊健康模式' : '已关闭模糊健康模式', next ? 'success' : 'love');
+    } catch (error: any) {
+      showToast(error?.message || '设置失败，请稍后重试', 'error');
     }
   };
 
@@ -389,6 +417,42 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </div>
 
           <div className="w-full mb-4">
+            <div className="rounded-2xl bg-gradient-to-br from-rose-500/10 via-primary/5 to-transparent p-4 border border-rose-500/20 shadow-sm">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-rose-500/15 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-5 h-5 text-rose-500" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">模糊健康模式</p>
+                    <p className="text-[var(--eye-text-secondary)] text-xs mt-1">
+                      开启后对方只看到「需要照顾」，看不到具体情绪和经期细节
+                    </p>
+                  </div>
+                </div>
+                <button
+                  role="switch"
+                  aria-checked={fuzzyHealthMode}
+                  aria-label="模糊健康模式"
+                  onClick={handleToggleFuzzyMode}
+                  className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+                    fuzzyHealthMode ? 'bg-rose-500' : 'bg-black/15 dark:bg-white/20'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 w-6 h-6 rounded-full bg-white shadow transition-all ${
+                      fuzzyHealthMode ? 'left-[1.375rem]' : 'left-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
+              <p className="text-[11px] text-[var(--eye-text-secondary)] mt-2 leading-relaxed">
+                情绪与经期细节由服务端隐去，只保留一个「需要照顾」的信号给对方。
+              </p>
+            </div>
+          </div>
+
+          <div className="w-full mb-4">
             <div className="rounded-2xl bg-gradient-to-br from-primary/10 via-sage/5 to-primary/5 p-4 border border-primary/15 shadow-sm">
               <div className="flex items-center justify-between mb-3 gap-3">
                 <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">邀请码绑定状态</p>
@@ -512,6 +576,61 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                       </div>
                       <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">动画小兰</p>
                       <p className="text-[var(--eye-text-secondary)] text-xs mt-1 leading-tight">五个形象卡通版</p>
+                    </button>
+
+                    <button
+                      onClick={() => setShowDiary(true)}
+                      className="rounded-2xl p-4 text-left border border-indigo-200/70 dark:border-indigo-500/25 bg-gradient-to-br from-indigo-50 to-blue-50 dark:from-indigo-900/30 dark:to-blue-900/20 transition-all hover:-translate-y-0.5 hover:shadow-soft min-h-[126px] flex flex-col"
+                    >
+                      <div className="mb-3 size-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-500 text-white flex items-center justify-center shadow-md shrink-0">
+                        <BookHeart className="w-5 h-5" />
+                      </div>
+                      <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">日记本</p>
+                      <p className="text-[var(--eye-text-secondary)] text-xs mt-1 leading-tight">记录每日心情</p>
+                    </button>
+
+                    <button
+                      onClick={() => setShowWishes(true)}
+                      className="rounded-2xl p-4 text-left border border-amber-200/70 dark:border-amber-500/25 bg-gradient-to-br from-amber-50 to-yellow-50 dark:from-amber-900/30 dark:to-yellow-900/20 transition-all hover:-translate-y-0.5 hover:shadow-soft min-h-[126px] flex flex-col"
+                    >
+                      <div className="mb-3 size-11 rounded-2xl bg-gradient-to-br from-amber-500 to-yellow-500 text-white flex items-center justify-center shadow-md shrink-0">
+                        <Sparkles className="w-5 h-5" />
+                      </div>
+                      <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">愿望清单</p>
+                      <p className="text-[var(--eye-text-secondary)] text-xs mt-1 leading-tight">想一起做的事</p>
+                    </button>
+
+                    <button
+                      onClick={() => setShowMood(true)}
+                      className="rounded-2xl p-4 text-left border border-emerald-200/70 dark:border-emerald-500/25 bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-900/30 dark:to-teal-900/20 transition-all hover:-translate-y-0.5 hover:shadow-soft min-h-[126px] flex flex-col"
+                    >
+                      <div className="mb-3 size-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-md shrink-0">
+                        <Smile className="w-5 h-5" />
+                      </div>
+                      <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">每日心情</p>
+                      <p className="text-[var(--eye-text-secondary)] text-xs mt-1 leading-tight">同步情绪状态</p>
+                    </button>
+
+                    <button
+                      onClick={() => setShowThumbkiss(true)}
+                      className="rounded-2xl p-4 text-left border border-pink-200/70 dark:border-pink-500/25 bg-gradient-to-br from-pink-50 to-rose-50 dark:from-pink-900/30 dark:to-rose-900/20 transition-all hover:-translate-y-0.5 hover:shadow-soft min-h-[126px] flex flex-col"
+                    >
+                      <div className="mb-3 size-11 rounded-2xl bg-gradient-to-br from-pink-500 to-rose-500 text-white flex items-center justify-center shadow-md shrink-0">
+                        <HeartPulse className="w-5 h-5" />
+                      </div>
+                      <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">拇指之吻</p>
+                      <p className="text-[var(--eye-text-secondary)] text-xs mt-1 leading-tight">同步按下感受心跳</p>
+                    </button>
+
+                    <button
+                      onClick={() => setShowNudge(true)}
+                      className="rounded-2xl p-4 text-left border border-rose-200/70 dark:border-rose-500/25 bg-gradient-to-br from-rose-50 to-orange-50 dark:from-rose-900/30 dark:to-orange-900/20 transition-all hover:-translate-y-0.5 hover:shadow-soft min-h-[126px] flex flex-col"
+                    >
+                      <div className="mb-3 size-11 rounded-2xl bg-gradient-to-br from-rose-500 to-orange-400 text-white flex items-center justify-center shadow-md shrink-0">
+                        <BellRing className="w-5 h-5" />
+                      </div>
+                      <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">想你了</p>
+                      <p className="text-[var(--eye-text-secondary)] text-xs mt-1 leading-tight">对方手机会弹通知</p>
                     </button>
 
                     <button
@@ -711,6 +830,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       <PeriodTracker isOpen={showPeriodTracker} onClose={() => setShowPeriodTracker(false)} />
       <PixelAvatarShowcase isOpen={showPixelAvatar} onClose={() => setShowPixelAvatar(false)} />
       <AnimatedAvatarShowcase isOpen={showAnimatedAvatar} onClose={() => setShowAnimatedAvatar(false)} />
+      <DiaryModal isOpen={showDiary} onClose={() => setShowDiary(false)} />
+      <WishListModal isOpen={showWishes} onClose={() => setShowWishes(false)} />
+      <DailyMoodModal isOpen={showMood} onClose={() => setShowMood(false)} />
+      <ThumbkissModal isOpen={showThumbkiss} onClose={() => setShowThumbkiss(false)} />
+      <PushNudgeModal isOpen={showNudge} onClose={() => setShowNudge(false)} />
 
       {/* Feedback Modal */}
       {showFeedback && (
