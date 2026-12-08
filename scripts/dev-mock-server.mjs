@@ -3,7 +3,7 @@
 //
 // 它是开发/验收工具，不是生产代码：
 //   * 数据只存在内存里，进程一停就没了
-//   * 账号密码写死成 demo@example.com / demo1234，方便截图验收
+//   * 演示账号为 alan@example.com 与 beibei@example.com，密码 demo1234
 //
 // 用法：
 //   node scripts/dev-mock-server.mjs          # 监听 8787（vite 默认 proxy 目标）
@@ -44,6 +44,7 @@ const mock = createMockSupabase({
         password_hash: passwordHash,
         email_verified: true,
         invitation_code: 'GIFT-DEMO',
+        bound_invitation_code: 'GIFT-BEIB',
         avatar: null,
         gender: 'female',
         partner_id: USER_B,
@@ -58,6 +59,7 @@ const mock = createMockSupabase({
         password_hash: passwordHash,
         email_verified: true,
         invitation_code: 'GIFT-BEIB',
+        bound_invitation_code: 'GIFT-DEMO',
         avatar: null,
         gender: 'male',
         partner_id: USER_A,
@@ -71,6 +73,7 @@ const mock = createMockSupabase({
         user_id: USER_A,
         memories_default_together_date: '2021-10-12',
         fuzzy_health_mode: false,
+        is_connected: true,
         created_at: now,
         updated_at: now,
       },
@@ -78,6 +81,7 @@ const mock = createMockSupabase({
         user_id: USER_B,
         memories_default_together_date: '2021-10-12',
         fuzzy_health_mode: false,
+        is_connected: true,
         created_at: now,
         updated_at: now,
       },
@@ -133,7 +137,7 @@ process.on('exit', () => rmSync(envFile, { force: true }));
 
 const { default: app } = await import('../backend/src/app.js');
 
-const server = app.listen(port, () => {
+const server = app.listen(port, '127.0.0.1', () => {
   console.log('');
   console.log(`  假后端已启动: http://127.0.0.1:${port}`);
   console.log(`  PostgREST mock: ${mock.url}`);

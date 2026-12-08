@@ -1,51 +1,8 @@
-// 在真实 PostgreSQL 上执行 backend/supabase/schema.sql + 全部 migration_*.sql，
-// 并断言表结构、约束、外键级联与「迁移可重复执行」。
-//
-// 为什么需要这个脚本：单元/集成测试用的是内存版 PostgREST 模拟层，SQL 本身
-// 从未进过真实数据库。CHECK / UNIQUE / ON DELETE CASCADE 写错的话，线上才会炸。
-//
-// 用法：npm run verify:sql
-// 依赖 devDependency embedded-postgres（首次会准备一个本地 PG 实例，不需要 Docker）。
-import { readFileSync, readdirSync, rmSync, mkdtempSync, existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { execFileSync } from 'node:child_process';
-import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+// Execute every existing schema/migration assertion on disposable real PostgreSQL.
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-// 运行时按需安装到 .cache/pg-runtime，不进 package.json / package-lock.json。
-// 原因：embedded-postgres 会按平台挂一堆 optionalDependencies，npm 会把
-// 非本机的（darwin-*）写成 "version": null 的条目，Linux 上 npm ci 直接报
-// 「Invalid Version:」——用一个 devDependency 换整条 CI 链路不值得。
-const RUNTIME_PACKAGES = [`embedded-postgres@19.0.0-beta.20`, `pg@8`];
-const runtimeDir = () => join(ROOT, `.cache`, `pg-runtime`);
-
-function loadRuntime() {
-  const RUNTIME_DIR = runtimeDir();
-  const installed = join(RUNTIME_DIR, `node_modules`, `embedded-postgres`, `package.json`);
-  if (!existsSync(installed)) {
-    console.log(`首次运行：准备 PostgreSQL 运行时（约 110MB，缓存到 .cache/pg-runtime）…`);
-    const npmArgs = [`install`, `--prefix`, RUNTIME_DIR, `--no-audit`, `--no-fund`, `--loglevel=error`, ...RUNTIME_PACKAGES];
-    const npmCli = process.env.npm_execpath;
-    try {
-      if (npmCli && npmCli.endsWith(`npm-cli.js`)) {
-        // 用 node 直接跑 npm-cli：Windows 上走 shell 会把带空格的路径拆成多个参数。
-        execFileSync(process.execPath, [npmCli, ...npmArgs], { stdio: `inherit`, cwd: ROOT });
-      } else {
-        execFileSync(`npm`, npmArgs, { stdio: `inherit`, cwd: ROOT, shell: true });
-      }
-    } catch (error) {
-      console.error(`\n准备 PostgreSQL 运行时失败：${error.message}`);
-      console.error(`请手动执行：npm install --prefix "${RUNTIME_DIR}" ${RUNTIME_PACKAGES.join(` `)}`);
-      process.exit(1);
-    }
-  }
-  const runtimeRequire = createRequire(join(RUNTIME_DIR, `package.json`));
-  const embedded = runtimeRequire(`embedded-postgres`);
-  return {
-    EmbeddedPostgres: embedded.default || embedded,
-    Client: runtimeRequire(`pg`).Client,
-  };
-}
+import { withLocalPostgres } from './lib/localPostgres.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SUPABASE_DIR = join(ROOT, 'backend', 'supabase');
@@ -69,27 +26,8 @@ async function expectError(client, sql, params, expectedCode, name) {
   }
 }
 
-const PORT = 55432;
-
 async function main() {
-  const { EmbeddedPostgres, Client } = loadRuntime();
-  const databaseDir = mkdtempSync(join(tmpdir(), 'gifts-pg-'));
-  const server = new EmbeddedPostgres({
-    databaseDir,
-    user: 'postgres',
-    password: 'postgres',
-    port: PORT,
-    persistent: false,
-    onLog: () => {},
-  });
-
-  let client;
-  try {
-    await server.initialise();
-    await server.start();
-    await server.createDatabase('gifts_test');
-    client = new Client({ host: '127.0.0.1', port: PORT, user: 'postgres', password: 'postgres', database: 'gifts_test' });
-    await client.connect();
+  await withLocalPostgres(async (client) => {
     const { rows } = await client.query('select version()');
     console.log(`Postgres: ${String(rows[0].version).split(' on ')[0]}`);
     console.log(`Migrations: ${MIGRATION_FILES.join(', ') || '(none)'}\n`);
@@ -201,23 +139,13 @@ async function main() {
     }
 
     const failed = results.filter((r) => !r.ok);
+    if (results.length === 0) throw new Error('SQL verification executed zero assertions');
     console.log(`\n${results.length - failed.length}/${results.length} passed`);
+    console.log(`SQL_VERIFICATION_COMPLETE checks=${results.length} failed=${failed.length}`);
     if (failed.length) {
       console.log(failed.map((f) => `  ✗ ${f.name} (${f.detail})`).join('\n'));
       process.exitCode = 1;
     }
-  } finally {
-    try {
-      if (client) await client.end();
-    } catch {}
-    try {
-      await server.stop();
-    } catch {}
-    rmSync(databaseDir, { recursive: true, force: true });
-  }
+  });
 }
-
-main().catch((error) => {
-  console.error('FATAL', error);
-  process.exitCode = 1;
-});
+try { await main(); } catch (error) { console.error('FATAL', error); process.exitCode = 1; }

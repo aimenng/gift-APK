@@ -1,5 +1,7 @@
 import { addDays, toDateKey } from '@/shared/utils/dateKey';
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
+import { moodUpsertSchema, MOOD_NOTE_MAX_LENGTH } from '../../../shared/contracts/mood.js';
+import { useViewScope } from '@/shared/hooks/useViewScope';
 import { Smile, Meh, Frown, Heart, Zap, X, ChevronLeft, ChevronRight, Trash2, HeartHandshake, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiGet, apiPost, apiDelete } from '@/shared/utils/apiClient';
@@ -45,71 +47,91 @@ export const DailyMoodModal: React.FC<DailyMoodModalProps> = ({ isOpen, onClose 
     ? entries.find((e) => e.date === dateKey && e.userId === partner.id)
     : null;
 
+  const identity = currentUser?.id + ':' + partner?.id;
+  const captureView = useViewScope(isOpen && Boolean(currentUser?.id), identity);
+  const captureAction = useViewScope(isOpen && Boolean(currentUser?.id), identity + ':' + dateKey);
+  const pendingWrite = useRef<(() => boolean) | null>(null);
+  const loadEpoch = useRef(0);
+  const lastSyncedRef = useRef({ identity: '', dateKey: '', note: '' });
+
   const loadEntries = useCallback(async () => {
     if (!currentUser?.id) return;
+    const isCurrent = captureView();
+    const epoch = ++loadEpoch.current;
     setLoading(true);
     try {
       const result = await apiGet<{ entries: DailyMood[] }>('/mood');
-      setEntries(result.entries || []);
-    } catch {
-      // silent
+      if (isCurrent() && epoch === loadEpoch.current) setEntries(result.entries || []);
+    } catch (error) {
+      if (isCurrent() && epoch === loadEpoch.current && !(error instanceof Error && error.name === 'AbortError')) {
+        showToast('心情加载失败，请稍后重试', 'error');
+      }
     } finally {
-      setLoading(false);
+      if (isCurrent() && epoch === loadEpoch.current) setLoading(false);
     }
-  }, [currentUser?.id]);
+  }, [currentUser?.id, partner?.id, showToast, captureView]);
 
-  useEffect(() => {
-    if (isOpen) loadEntries();
+  useLayoutEffect(() => {
+    setEntries([]);
+    setNote('');
+    setLoading(false);
+    lastSyncedRef.current = { identity: '', dateKey: '', note: '' };
+    if (isOpen) void loadEntries();
+    return () => { loadEpoch.current += 1; };
   }, [isOpen, loadEntries]);
+  useLayoutEffect(() => {
+    pendingWrite.current = null;
+    setSaving(false);
+  }, [isOpen, identity, dateKey]);
 
-  // Sync the note input with the persisted note for the selected day.
-  // Only fires on date change or when the persisted note itself changes, so it
-  // never clobbers what the user is currently typing.
   const persistedNote = myEntry?.note || '';
-  const lastSyncedRef = React.useRef({ dateKey: '', note: '' });
   useEffect(() => {
-    const synced = lastSyncedRef.current;
-    if (synced.dateKey === dateKey && synced.note === persistedNote) return;
-    lastSyncedRef.current = { dateKey, note: persistedNote };
-    setNote(persistedNote);
-  }, [dateKey, persistedNote]);
+    const previous = lastSyncedRef.current;
+    setNote((draft) => previous.identity !== identity || previous.dateKey !== dateKey || draft === previous.note ? persistedNote : draft);
+    lastSyncedRef.current = { identity, dateKey, note: persistedNote };
+  }, [identity, dateKey, persistedNote]);
 
-  const handleSelectMood = async (moodKey: string) => {
-    if (!currentUser?.id) return;
+  const saveMood = async (moodKey: string, message: string) => {
+    if (!currentUser?.id || !isOpen || pendingWrite.current) return;
+    const parsed = moodUpsertSchema.safeParse({ mood: moodKey, note, date: dateKey });
+    if (!parsed.success) { showToast(parsed.error.issues[0]?.message || '请检查心情内容', 'error'); return; }
+    const isCurrent = captureAction();
+    pendingWrite.current = isCurrent;
     setSaving(true);
     try {
-      await apiPost('/mood', { mood: moodKey, note: note.trim() || null, date: dateKey });
-      await loadEntries();
-      showToast('心情已记录', 'success');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '保存失败', 'error');
+      const result = await apiPost<{ entry: DailyMood }>('/mood', parsed.data);
+      if (!isCurrent()) return;
+      loadEpoch.current += 1;
+      setLoading(false);
+      setEntries((prev) => [result.entry, ...prev.filter((e) => e.id !== result.entry.id && !(e.userId === result.entry.userId && e.date === result.entry.date))]);
+      setNote(result.entry.note || '');
+      showToast(message, 'success');
+    } catch (error) {
+      if (isCurrent() && !(error instanceof Error && error.name === 'AbortError')) showToast(error instanceof Error ? error.message : '保存失败', 'error');
     } finally {
-      setSaving(false);
+      if (pendingWrite.current === isCurrent) { pendingWrite.current = null; setSaving(false); }
     }
   };
-
-  const handleSaveNote = async () => {
-    if (!currentUser?.id || !myEntry) return;
-    setSaving(true);
-    try {
-      await apiPost('/mood', { mood: myEntry.mood, note: note.trim() || null, date: dateKey });
-      await loadEntries();
-      showToast('备注已保存', 'success');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '保存失败', 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
+  const handleSelectMood = (moodKey: string) => saveMood(moodKey, '心情已记录');
+  const handleSaveNote = () => myEntry && saveMood(myEntry.mood, '备注已保存');
 
   const handleDelete = async () => {
-    if (!myEntry) return;
+    if (!myEntry || pendingWrite.current) return;
+    const isCurrent = captureAction();
+    pendingWrite.current = isCurrent;
+    setSaving(true);
     try {
       await apiDelete(`/mood/${dateKey}`);
+      if (!isCurrent()) return;
+      loadEpoch.current += 1;
+      setLoading(false);
       setEntries((prev) => prev.filter((e) => e.id !== myEntry.id));
+      setNote('');
       showToast('已删除', 'success');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '删除失败', 'error');
+    } catch (error) {
+      if (isCurrent() && !(error instanceof Error && error.name === 'AbortError')) showToast(error instanceof Error ? error.message : '删除失败', 'error');
+    } finally {
+      if (pendingWrite.current === isCurrent) { pendingWrite.current = null; setSaving(false); }
     }
   };
 
@@ -146,6 +168,7 @@ export const DailyMoodModal: React.FC<DailyMoodModalProps> = ({ isOpen, onClose 
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+          {loading && <p role="status" className="text-center text-sm text-[var(--eye-text-secondary)]">加载中...</p>}
           {/* Date selector */}
           <div className="flex items-center justify-between">
             <button onClick={() => shiftDate(-1)} className="p-2 rounded-full hover:bg-black/5">
@@ -169,7 +192,7 @@ export const DailyMoodModal: React.FC<DailyMoodModalProps> = ({ isOpen, onClose 
                   <button
                     key={m.key}
                     onClick={() => !saving && handleSelectMood(m.key)}
-                    disabled={saving}
+                    disabled={saving || loading}
                     className={`flex flex-col items-center gap-1 py-3 rounded-2xl transition-all ${isActive ? m.activeBg : m.bg} ${m.color} disabled:opacity-50`}
                   >
                     <Icon className="w-6 h-6" />
@@ -187,15 +210,16 @@ export const DailyMoodModal: React.FC<DailyMoodModalProps> = ({ isOpen, onClose 
             <div className="flex items-center gap-2">
               <input
                 value={note}
+                disabled={saving}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder={myEntry.note || '想说点什么？（可选）'}
-                maxLength={500}
+                maxLength={MOOD_NOTE_MAX_LENGTH}
                 className="flex-1 rounded-xl px-3 py-2 text-sm bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)] text-[var(--eye-text-primary)] placeholder:text-[var(--eye-text-secondary)] focus:outline-none focus:ring-2 focus:ring-primary/30"
                 onKeyDown={(e) => e.key === 'Enter' && !saving && handleSaveNote()}
               />
               <button
                 onClick={handleSaveNote}
-                disabled={saving || !note.trim() || note.trim() === (myEntry.note || '')}
+                disabled={saving || loading || note.trim() === (myEntry.note || '').trim()}
                 className="px-3 py-2 rounded-xl text-xs font-bold bg-primary text-white disabled:opacity-40 active:scale-95 transition-all shrink-0"
               >
                 保存
@@ -217,7 +241,7 @@ export const DailyMoodModal: React.FC<DailyMoodModalProps> = ({ isOpen, onClose 
                     })()}
                     <span className="text-sm text-[var(--eye-text-primary)]">我的心情：{getMoodInfo(myEntry.mood)?.label}</span>
                   </div>
-                  <button onClick={handleDelete} className="p-1 rounded-full hover:bg-red-50 dark:hover:bg-red-900/20">
+                  <button disabled={saving || loading} onClick={handleDelete} className="p-1 rounded-full hover:bg-red-50 dark:hover:bg-red-900/20">
                     <Trash2 className="w-3.5 h-3.5 text-red-400" />
                   </button>
                 </div>

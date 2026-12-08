@@ -29,6 +29,7 @@ import {
   withAsync,
 } from '../../helpers.js';
 import { config } from '../../config.js';
+import { disconnectBinding } from '../../services/bindingLifecycle.js';
 import {
   extractStorageKeyFromImage,
   persistMemoryImageDetailed,
@@ -247,54 +248,16 @@ router.post(
     const user = await getUserById(req.userId);
     if (!user) throw buildHttpError(404, '用户不存在');
 
-    const partner = user.partner_id ? await getUserById(user.partner_id) : null;
-    const clearPayload = {
-      partner_id: null,
-      bound_invitation_code: null,
-    };
-
-    const targetUserIds = partner ? [user.id, partner.id] : [user.id];
-    const { data: updatedUsers, error: updateError } = await supabase
-      .from('users')
-      .update(clearPayload)
-      .in('id', targetUserIds)
-      .select('*');
-    if (updateError) throw updateError;
-
-    const selfUpdated = (updatedUsers || []).find((row) => row.id === user.id);
-    if (!selfUpdated) {
-      throw buildHttpError(500, '更新解绑状态失败');
-    }
-
-    const settingsSyncResults = await Promise.allSettled(
-      targetUserIds.map((userId) => syncConnectionSettings(userId, false))
-    );
-    settingsSyncResults.forEach((result, index) => {
-      if (result.status === 'rejected') {
-        console.error(
-          `[disconnect-settings-sync] user=${targetUserIds[index]}`,
-          result.reason?.message || result.reason
-        );
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, 'expectedBoundInviteCode')) {
+      const expected = req.body.expectedBoundInviteCode;
+      if (expected !== null && (typeof expected !== 'string' || expected.length > 24)) {
+        throw buildHttpError(400, '伴侣状态参数无效');
       }
-    });
-
-    if (partner) {
-      fireAndForget(
-        addNotification(
-          partner.id,
-          '关系已解除',
-          `${user.name || user.email} 解除了绑定关系。`,
-          'interaction'
-        ),
-        'notify-partner-disconnect'
-      );
+      if (expected !== (user.bound_invitation_code || null)) {
+        throw buildHttpError(409, '关系状态已变化，请刷新后重新确认');
+      }
     }
-
-    fireAndForget(
-      addNotification(user.id, '已解除绑定', '你已解除当前绑定关系。', 'system'),
-      'notify-self-disconnect'
-    );
-
+    const { user: selfUpdated } = await disconnectBinding(user.id, user.partner_id || null);
     const settings = await ensureUserSettings(user.id, false);
     return res.json({ settings: mapSettings(settings, selfUpdated) });
   })

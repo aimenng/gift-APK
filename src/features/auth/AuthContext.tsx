@@ -1,23 +1,16 @@
 import { sleep } from '@/shared/utils/sleep';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { User } from '@/shared/types';
-import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from '@/shared/utils/apiClient';
-import { clearAuthToken, getAuthToken, onAuthTokenChange, setAuthToken } from '@/shared/utils/authToken';
-import { cancelCloudWarmup, warmupCloudDataByPriority } from '@/shared/utils/dataWarmup';
+import { apiGet, apiPatch, apiPost, ApiError } from '@/shared/utils/apiClient';
+import { captureAuthSession, isAuthSessionCurrent, clearAuthToken, getAuthToken, onAuthTokenChange, setAuthToken } from '@/shared/utils/authToken';
+import { cancelCloudWarmup, warmupCloudDataByPriority } from './sessionWarmup';
 import { clearFocusStatsCache } from '@/features/focus/focusStatsCache';
 import { clearFocusTimerStateCache } from '@/features/focus/focusTimerStateCache';
 import { clearPeriodTrackerCache } from '@/features/period/periodTrackerCache';
 import { onSessionSync, triggerSessionSync } from '@/shared/utils/sessionSync';
 
-export interface Notification {
-  id: string;
-  userId: string;
-  title: string;
-  message: string;
-  type: 'system' | 'interaction';
-  read: boolean;
-  createdAt: string;
-}
+import { useNotifications, type Notification } from '@/features/notifications/useNotifications';
+export type { Notification } from '@/features/notifications/useNotifications';
 
 interface AuthResponse {
   token: string;
@@ -73,23 +66,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [users, setUsers] = useState<User[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [partner, setPartner] = useState<User | null>(null);
-  const [allNotifications, setAllNotifications] = useState<Notification[]>([]);
   const [lastError, setLastError] = useState<string | null>(null);
+  const { notifications, unreadCount, setAllNotifications, addNotification, markAsRead, markAllAsRead, clearNotifications } = useNotifications(currentUser?.id, setLastError);
   const [authReady, setAuthReady] = useState(false);
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
   // 上次成功拿到 /auth/me 的时间：切标签页/联网恢复时的静默刷新用它做节流，
   // 避免用户来回切窗口就把接口打成轮询。
   const lastRefreshAtRef = useRef(0);
-
-  const notifications = useMemo(
-    () =>
-      allNotifications
-        .filter((n) => n.userId === currentUser?.id)
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-    [allNotifications, currentUser?.id]
-  );
-
-  const unreadCount = useMemo(() => notifications.filter((n) => !n.read).length, [notifications]);
 
   const resetAuthState = useCallback(() => {
     setCurrentUser(null);
@@ -103,12 +86,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const refreshAuthData = useCallback(async () => {
-    if (refreshInFlightRef.current) {
-      return refreshInFlightRef.current;
-    }
+    if (refreshInFlightRef.current) return refreshInFlightRef.current;
+    const session = captureAuthSession();
 
     const refreshTask = (async () => {
-      const token = getAuthToken();
+      const token = session.token;
       if (!token) {
         resetAuthState();
         return;
@@ -121,9 +103,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const fetchSnapshot = async () => {
         for (let attempt = 0; ; attempt += 1) {
           try {
+            if (!isAuthSessionCurrent(session)) throw new DOMException('登录状态已改变', 'AbortError');
             const [me, notificationsResult] = await Promise.all([
               apiGet<{ user: User; partner: User | null }>('/auth/me'),
-              apiGet<{ notifications: Notification[] }>('/notifications?limit=200'),
+              apiGet<{ notifications: Notification[] }>('/notifications?limit=200').catch(() => null),
             ]);
             return { me, notificationsResult };
           } catch (error) {
@@ -138,16 +121,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       try {
         const { me, notificationsResult } = await fetchSnapshot();
+        if (!isAuthSessionCurrent(session)) return;
 
         const nextUsers: User[] = me.partner ? [me.user, me.partner] : [me.user];
         setUsers(nextUsers);
         setCurrentUser(me.user);
         setPartner(me.partner);
-        setAllNotifications(notificationsResult.notifications || []);
-        setLastError(null);
+        if (notificationsResult) setAllNotifications(notificationsResult.notifications || []);
+        setLastError(notificationsResult ? null : '通知加载失败，请稍后重试');
         lastRefreshAtRef.current = Date.now();
         warmupCloudDataByPriority(me.user.id, me.partner?.id || null);
       } catch (error) {
+        if (!isAuthSessionCurrent(session) || (error instanceof Error && error.name === 'AbortError')) return;
         console.error('Failed to refresh auth data:', error);
         if (error instanceof ApiError && error.status === 401) {
           clearAuthToken();
@@ -156,8 +141,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       }
     })().finally(() => {
-      refreshInFlightRef.current = null;
-      setAuthReady(true);
+      if (refreshInFlightRef.current === refreshTask) refreshInFlightRef.current = null;
+      if (isAuthSessionCurrent(session)) setAuthReady(true);
     });
 
     refreshInFlightRef.current = refreshTask;
@@ -174,14 +159,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   /**
    * 跨标签页登录态：A 标签登录/退出后，B 标签必须跟着走，否则会看到
    * 「界面上是旧账号、请求却带新 token」的错乱。
-   * storage 事件只在其它标签页触发，本页自己登录不会二次刷新。
+   * 同标签页的切换也先失效旧状态，避免旧请求或缓存跨身份回写。
    */
   useEffect(() => {
     return onAuthTokenChange(() => {
+      // Invalidate the old in-flight slot so the new identity can refresh immediately.
+      refreshInFlightRef.current = null;
       lastRefreshAtRef.current = 0;
+      resetAuthState();
+      setAuthReady(false);
       void refreshAuthData();
     });
-  }, [refreshAuthData]);
+  }, [refreshAuthData, resetAuthState]);
 
   /**
    * 回到前台 / 网络恢复时静默刷新一次：伴侣换了头像、刚刚接受了绑定、
@@ -239,6 +228,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [refreshAuthData]);
 
   const requestRegisterCode = async (email: string, password: string): Promise<CodeRequestResult> => {
+    const session = captureAuthSession();
     try {
       const result = await apiPost<{
         ok: boolean;
@@ -255,6 +245,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         expiresInMinutes: result.expiresInMinutes,
       };
     } catch (error: any) {
+      if (!isAuthSessionCurrent(session)) return { ok: false, message: '登录状态已变化，请重试' };
       const message = error?.message || '发送验证码失败';
       setLastError(message);
       console.error('requestRegisterCode failed:', error);
@@ -268,6 +259,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     password?: string,
     gender?: 'male' | 'female' | null
   ): Promise<boolean> => {
+    const session = captureAuthSession();
     try {
       const result = await apiPost<AuthResponse>('/auth/register/verify', {
         email,
@@ -279,11 +271,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLastError(null);
       return true;
     } catch (error: any) {
+      if (!isAuthSessionCurrent(session)) return false;
       const isTimeout = error instanceof ApiError ? error.status === 408 : Number(error?.status) === 408;
       if (password && isTimeout) {
         // Verification may have completed server-side; poll login briefly to recover session.
         for (let i = 0; i < 3; i += 1) {
           await sleep(700 * (i + 1));
+          if (!isAuthSessionCurrent(session)) return false;
           try {
             const loginResult = await apiPost<AuthResponse>('/auth/login', { email, password });
             await handleAuthSuccess(loginResult);
@@ -302,6 +296,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const requestPasswordResetCode = async (email: string): Promise<CodeRequestResult> => {
+    const session = captureAuthSession();
     try {
       const result = await apiPost<{
         ok: boolean;
@@ -317,6 +312,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         expiresInMinutes: result.expiresInMinutes,
       };
     } catch (error: any) {
+      if (!isAuthSessionCurrent(session)) return { ok: false, message: '登录状态已变化，请重试' };
       const message = error?.message || '发送重置验证码失败';
       setLastError(message);
       console.error('requestPasswordResetCode failed:', error);
@@ -329,6 +325,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     code: string,
     newPassword: string
   ): Promise<boolean> => {
+    const session = captureAuthSession();
     try {
       await apiPost<{ ok: boolean; message: string }>('/auth/password/reset', {
         email,
@@ -338,6 +335,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLastError(null);
       return true;
     } catch (error: any) {
+      if (!isAuthSessionCurrent(session)) return false;
       const message = error?.message || '重置密码失败';
       setLastError(message);
       console.error('resetPasswordWithCode failed:', error);
@@ -346,12 +344,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const login = async (email: string, password: string): Promise<boolean> => {
+    const session = captureAuthSession();
     try {
       const result = await apiPost<AuthResponse>('/auth/login', { email, password });
       await handleAuthSuccess(result);
       setLastError(null);
       return true;
     } catch (error: any) {
+      if (!isAuthSessionCurrent(session)) return false;
       const message = error?.message || '登录失败';
       setLastError(message);
       console.error('Login failed:', error);
@@ -368,6 +368,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateProfile = async (updates: Partial<User>) => {
+    const session = captureAuthSession();
     if (!currentUser) return;
 
     try {
@@ -382,77 +383,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       triggerSessionSync();
       setLastError(null);
     } catch (error: any) {
+      if (!isAuthSessionCurrent(session)) throw new DOMException('登录状态已改变', 'AbortError');
       console.error('updateProfile failed:', error);
       const message = error?.message || '更新资料失败';
       setLastError(message);
       throw error instanceof Error ? error : new Error(message);
-    }
-  };
-
-  const addNotification = async (
-    title: string,
-    message: string,
-    type: 'system' | 'interaction' = 'system'
-  ) => {
-    if (!currentUser) return;
-
-    try {
-      const result = await apiPost<{ notification: Notification }>('/notifications', {
-        title,
-        message,
-        type,
-      });
-      setAllNotifications((prev) => [result.notification, ...prev]);
-      setLastError(null);
-    } catch (error: any) {
-      console.error('addNotification failed:', error);
-      setLastError(error?.message || '创建通知失败');
-    }
-  };
-
-  const markAsRead = async (id: string) => {
-    if (!currentUser) return;
-
-    try {
-      const result = await apiPatch<{ notification: Notification }>(`/notifications/${id}/read`, {});
-      setAllNotifications((prev) => prev.map((n) => (n.id === id ? result.notification : n)));
-      setLastError(null);
-    } catch (error: any) {
-      console.error('markAsRead failed:', error);
-      setAllNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
-      setLastError(error?.message || '标记已读失败');
-    }
-  };
-
-  const markAllAsRead = async (): Promise<boolean> => {
-    if (!currentUser) return false;
-
-    try {
-      await apiPatch<{ ok: boolean }>('/notifications/read-all', {});
-      setAllNotifications((prev) =>
-        prev.map((n) => (n.userId === currentUser.id ? { ...n, read: true } : n))
-      );
-      setLastError(null);
-      return true;
-    } catch (error: any) {
-      console.error('markAllAsRead failed:', error);
-      setLastError(error?.message || '一键标记已读失败');
-      return false;
-    }
-  };
-
-  const clearNotifications = async (): Promise<boolean> => {
-    if (!currentUser) return false;
-
-    try {
-      await apiDelete('/notifications');
-      setLastError(null);
-      setAllNotifications((prev) => prev.filter((n) => n.userId !== currentUser.id));
-      return true;
-    } catch (error: any) {
-      console.error('clearNotifications failed:', error);
-      setLastError(error?.message || '清空通知失败');
-      return false;
     }
   };
 

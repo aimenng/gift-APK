@@ -1,3 +1,5 @@
+import type { DAILY_MOOD_VALUES } from '../../shared/contracts/mood.js';
+
 export enum View {
   LANDING = 'LANDING',
   CONNECTION = 'CONNECTION',
@@ -95,7 +97,7 @@ export interface Wish {
 export interface DailyMood {
   id: string;
   /** 具体情绪；对方开启模糊模式且为负面情绪时会退化成 care_needed */
-  mood: 'happy' | 'calm' | 'sad' | 'anxious' | 'angry' | 'care_needed' | string;
+  mood: (typeof DAILY_MOOD_VALUES)[number] | 'care_needed';
   note?: string | null;
   date: string; // YYYY-MM-DD
   userId?: string;

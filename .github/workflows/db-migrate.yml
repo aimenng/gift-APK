@@ -1,54 +1,65 @@
-name: Supabase migrations
+name: Supabase preview migrations
 
-# 手动触发：Actions 页面 → 左侧 "Supabase migrations" → Run workflow → 选 mode。
-# 默认的 list 只读，不会改数据库；确认待执行清单后再选 apply。
+# Production is intentionally not a target of this workflow. A production release
+# remains a separate human decision after this receipt and the matching PR CI.
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'list = 只列出待执行的文件（只读）；apply = 真正执行；bootstrap = 首次接入，把现有文件标记为已应用但不执行'
+        description: 'list = read-only; apply = migrate a dedicated preview; bootstrap = record an audited historical baseline only'
         type: choice
-        options:
-          - list
-          - apply
-          - bootstrap
+        options: [list, apply, bootstrap]
         default: list
+      confirm_project_ref:
+        description: 'For writes, type the exact independent preview project ref'
+        type: string
+        required: false
+      initialize_preview:
+        description: 'Initialize schema.sql in an empty independent preview (never production)'
+        type: boolean
+        default: false
+      bootstrap_through:
+        description: 'Bootstrap only: exact last migration filename already audited as applied'
+        type: string
+        required: false
 
 permissions:
   contents: read
 
-# 同一个时间只允许一个迁移任务，避免两次点 Run 并发改同一个库。
 concurrency:
-  group: supabase-migrations
+  group: supabase-preview-migrations
   cancel-in-progress: false
 
 jobs:
   migrate:
     runs-on: ubuntu-latest
+    environment: preview
+    env:
+      MIGRATION_TARGET: preview
+      SUPABASE_PROJECT_REF: ${{ vars.PREVIEW_SUPABASE_PROJECT_REF }}
+      SUPABASE_DB_URL: ${{ secrets.PREVIEW_SUPABASE_DB_URL }}
+      CONFIRM_PROJECT_REF: ${{ inputs.confirm_project_ref }}
+      BOOTSTRAP_THROUGH: ${{ inputs.bootstrap_through }}
+      MIGRATION_INITIALIZE_PREVIEW: ${{ inputs.initialize_preview }}
+      MODE: ${{ inputs.mode }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: 检查 Secret 是否配置
-        env:
-          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      - uses: actions/checkout@v4
+      - name: Require isolated preview configuration
         run: |
-          if [ -z "$DB_URL" ]; then
-            echo "::error::缺少仓库 Secret SUPABASE_DB_URL。Settings → Secrets and variables → Actions → New repository secret，值用 Supabase 的 Session pooler 连接串。"
-            exit 1
-          fi
-
-      - name: 确保 psql 可用
-        run: |
-          if ! command -v psql >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y postgresql-client
-          fi
-          psql --version
-
-      - name: 执行迁移（${{ inputs.mode }}）
-        # 连接串只通过 env 传入，不写进命令行，避免出现在日志里。
-        env:
-          MODE: ${{ inputs.mode }}
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        run: bash scripts/apply-supabase-migrations.sh "$MODE"
+          test -n "$SUPABASE_PROJECT_REF" || { echo '::error::Configure preview variable PREVIEW_SUPABASE_PROJECT_REF'; exit 1; }
+          test -n "$SUPABASE_DB_URL" || { echo '::error::Configure preview secret PREVIEW_SUPABASE_DB_URL; production secrets are never a fallback'; exit 1; }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Read or apply the selected preview plan
+        run: node scripts/migrate.mjs "$MODE" --receipt .cache/preview/receipt.json
+      - name: Save current-commit preview evidence
+        if: inputs.mode == 'apply'
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-migration-receipt-${{ github.sha }}
+          path: .cache/preview/receipt.json
+          if-no-files-found: error
+          retention-days: 14

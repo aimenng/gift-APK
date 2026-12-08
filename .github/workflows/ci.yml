@@ -30,6 +30,9 @@ jobs:
       - name: Typecheck (strict)
         run: npx tsc --noEmit
 
+      - name: Shared runtime contracts (strict JavaScript)
+        run: npm run typecheck:contracts
+
       - name: Backend syntax check
         run: |
           fail=0
@@ -43,8 +46,11 @@ jobs:
       - name: Backend undefined identifiers
         run: npm run check:undefined
 
-      - name: Unit tests
+      - name: Existing unit, integration and PostgreSQL tests
         run: npm test
+
+      - name: Session, feature UI and atomic migration regressions
+        run: npm run test:engineering
 
       # 前端调了不存在的接口、后端留了没人用的路由 —— 都不会报错，只会在用户点下去时 404
       - name: API contract check

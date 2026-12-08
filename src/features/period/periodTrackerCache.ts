@@ -31,6 +31,8 @@ interface UpsertCacheEntryOptions {
   entry: PeriodTrackerEntry | null;
 }
 
+let cacheRevision = 0;
+
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
 let cacheKey = '';
@@ -82,8 +84,10 @@ export const fetchPeriodTrackerEntries = async ({
   }
   inFlightKey = key;
 
+  const revision = ++cacheRevision;
   const request = apiGet<TrackerResponse>('/period-tracker')
     .then((result) => {
+      if (revision !== cacheRevision) throw new DOMException('缓存已失效', 'AbortError');
       const entries = Array.isArray(result.entries) ? result.entries : [];
       if (cacheKey === key) {
         cachedEntries = entries;
@@ -92,6 +96,7 @@ export const fetchPeriodTrackerEntries = async ({
       return entries;
     })
     .catch((error) => {
+      if (revision !== cacheRevision) throw error;
       if (cacheKey === key && cachedEntries !== null) {
         return cachedEntries;
       }
@@ -141,11 +146,13 @@ export const upsertPeriodTrackerCacheEntry = ({
     next.splice(index, 1);
   }
 
+  cacheRevision += 1;
   cachedEntries = next;
   cachedAt = Date.now();
 };
 
 export const clearPeriodTrackerCache = () => {
+  cacheRevision += 1;
   cacheKey = '';
   cachedEntries = null;
   cachedAt = 0;

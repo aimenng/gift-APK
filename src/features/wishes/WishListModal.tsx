@@ -1,71 +1,30 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react';
+import { useViewScope } from '@/shared/hooks/useViewScope';
+import { fetchWishPreview, readWishPreview, type WishLinkPreview } from './wishPreview';
+export { fetchWishPreview } from './wishPreview';
 import { Sparkles, Plus, Trash2, X, Check, Link2, ExternalLink, Loader2 } from 'lucide-react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiGet, apiPost, apiPatch, apiDelete } from '@/shared/utils/apiClient';
 import { useToast } from '@/shared/ui/Toast';
 import type { Wish } from '@/shared/types';
+import {
+  WISH_LINK_MAX_LENGTH,
+  WISH_TITLE_MAX_LENGTH,
+  normalizeWishLinkInput,
+  wishCreateSchema,
+  wishPatchSchema,
+} from '../../../shared/contracts/wishes.js';
 
 interface WishListModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-export interface WishLinkPreview {
-  url: string;
-  host: string;
-  title: string;
-  description: string;
-  image: string;
-  favicon: string;
-}
-
-/** Module-level cache: previews are per-URL and never change within a session. */
-const previewCache = new Map<string, WishLinkPreview | null>();
-const previewInFlight = new Map<string, Promise<WishLinkPreview | null>>();
-
-const normalizeLink = (raw: string): string | null => {
-  const value = String(raw || '').trim();
-  if (!value) return null;
-  const withScheme = /^https?:\/\//i.test(value) ? value : `https://${value}`;
-  try {
-    const url = new URL(withScheme);
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-    if (!url.hostname.includes('.')) return null;
-    return url.toString();
-  } catch {
-    return null;
-  }
-};
-
-export const fetchWishPreview = async (raw: string): Promise<WishLinkPreview | null> => {
-  const url = normalizeLink(raw);
-  if (!url) return null;
-  if (previewCache.has(url)) return previewCache.get(url) ?? null;
-  const pending = previewInFlight.get(url);
-  if (pending) return pending;
-
-  const task = (async () => {
-    try {
-      const result = await apiGet<{ preview: WishLinkPreview }>(
-        `/wishes/preview?url=${encodeURIComponent(url)}`
-      );
-      const preview = result.preview || null;
-      previewCache.set(url, preview);
-      return preview;
-    } catch {
-      previewCache.set(url, null);
-      return null;
-    } finally {
-      previewInFlight.delete(url);
-    }
-  })();
-
-  previewInFlight.set(url, task);
-  return task;
-};
+const isAbortError = (error: unknown): boolean =>
+  error instanceof Error && error.name === 'AbortError';
 
 export const WishListModal: React.FC<WishListModalProps> = ({ isOpen, onClose }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, partner } = useAuth();
   const { showToast } = useToast();
   const [wishes, setWishes] = useState<Wish[]>([]);
   const [loading, setLoading] = useState(false);
@@ -74,96 +33,147 @@ export const WishListModal: React.FC<WishListModalProps> = ({ isOpen, onClose })
   const [link, setLink] = useState('');
   const [draftPreview, setDraftPreview] = useState<WishLinkPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const savingRef = useRef<(() => boolean) | null>(null);
+  const captureView = useViewScope(isOpen && Boolean(currentUser?.id), `${currentUser?.id}:${partner?.id}`);
+  const loadEpoch = useRef(0);
+
+  const resetComposer = useCallback(() => {
+    setTitle('');
+    setLink('');
+    setDraftPreview(null);
+    setPreviewLoading(false);
+  }, []);
 
   const loadWishes = useCallback(async () => {
     if (!currentUser?.id) return;
+    const isCurrent = captureView();
+    const epoch = ++loadEpoch.current;
     setLoading(true);
     try {
       const result = await apiGet<{ wishes: Wish[] }>('/wishes');
-      setWishes(result.wishes || []);
-    } catch {
-      // silent: the empty state is enough of a signal here
+      if (isCurrent() && epoch === loadEpoch.current) setWishes(result.wishes || []);
+    } catch (error) {
+      if (isCurrent() && epoch === loadEpoch.current && !isAbortError(error)) {
+        showToast('愿望清单加载失败，请稍后重试', 'error');
+      }
     } finally {
-      setLoading(false);
+      if (isCurrent() && epoch === loadEpoch.current) setLoading(false);
     }
-  }, [currentUser?.id]);
+  }, [currentUser?.id, partner?.id, showToast, captureView]);
 
-  useEffect(() => {
-    if (isOpen) loadWishes();
-  }, [isOpen, loadWishes]);
+  useLayoutEffect(() => {
+    savingRef.current = null;
+    setSaving(false);
+    setLoading(false);
+    setWishes([]);
+    resetComposer();
+    if (isOpen) void loadWishes();
+    return () => {
+      loadEpoch.current += 1;
+    };
+  }, [isOpen, loadWishes, resetComposer]);
 
   // Resolve a preview as soon as the pasted link looks like a URL, and prefill
   // the title from the page metadata (the "Pinterest card" behaviour from the
   // design doc) without ever overwriting something the user already typed.
   useEffect(() => {
     if (!isOpen) return;
-    const url = normalizeLink(link);
+    const url = normalizeWishLinkInput(link);
     if (!url) {
       setDraftPreview(null);
       setPreviewLoading(false);
       return;
     }
     let cancelled = false;
+    const isCurrent = captureView();
     setPreviewLoading(true);
     const timer = setTimeout(async () => {
       const preview = await fetchWishPreview(url);
-      if (cancelled) return;
+      if (cancelled || !isCurrent()) return;
       setPreviewLoading(false);
       setDraftPreview(preview);
       if (preview?.title) {
-        setTitle((prev) => (prev.trim() ? prev : preview.title.slice(0, 200)));
+        setTitle((prev) => (prev.trim() ? prev : preview.title.slice(0, WISH_TITLE_MAX_LENGTH)));
       }
     }, 350);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [isOpen, link]);
+  }, [isOpen, link, currentUser?.id, partner?.id, captureView]);
 
   const handleAdd = async () => {
-    if (!title.trim()) {
-      showToast('请输入愿望内容', 'error');
+    if (savingRef.current || !isOpen || !currentUser?.id) return;
+    const rawLink = link.trim();
+    const normalizedLink = rawLink ? normalizeWishLinkInput(rawLink) : null;
+    if (rawLink && !normalizedLink) {
+      showToast('请输入有效的 http/https 链接', 'error');
       return;
     }
+    const parsed = wishCreateSchema.safeParse({
+      title,
+      link: normalizedLink,
+    });
+    if (!parsed.success) {
+      showToast(parsed.error.issues[0]?.message || '请检查愿望内容', 'error');
+      return;
+    }
+    const isCurrent = captureView();
+    savingRef.current = isCurrent;
     setSaving(true);
     try {
-      await apiPost('/wishes', {
-        title: title.trim(),
-        link: normalizeLink(link),
-      });
-      setTitle('');
-      setLink('');
-      setDraftPreview(null);
+      await apiPost('/wishes', parsed.data);
+      if (!isCurrent()) return;
+      resetComposer();
       await loadWishes();
-      showToast('愿望已添加', 'success');
+      if (isCurrent()) showToast('愿望已添加', 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '添加失败', 'error');
+      if (isCurrent() && !isAbortError(err)) {
+        showToast(err instanceof Error ? err.message : '添加失败', 'error');
+      }
     } finally {
-      setSaving(false);
+      if (savingRef.current === isCurrent) {
+        savingRef.current = null;
+        setSaving(false);
+      }
     }
   };
 
-  const handleToggle = async (id: string, completed: boolean) => {
-    try {
-      await apiPatch(`/wishes/${id}`, { completed: !completed });
-      setWishes((prev) => prev.map((w) => (w.id === id ? { ...w, completed: !completed } : w)));
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '操作失败', 'error');
+  const updateWish = async (request: () => Promise<void>) => {
+    if (savingRef.current || !isOpen || !currentUser?.id) return;
+    const isCurrent = captureView();
+    savingRef.current = isCurrent;
+    setSaving(true);
+    try { await request(); }
+    catch (err) {
+      if (isCurrent() && !isAbortError(err)) showToast(err instanceof Error ? err.message : '操作失败', 'error');
+    } finally {
+      if (savingRef.current === isCurrent) { savingRef.current = null; setSaving(false); }
     }
   };
 
-  const handleDelete = async (id: string, userId?: string) => {
-    if (userId !== currentUser?.id) {
-      showToast('只有作者可以删除', 'error');
-      return;
-    }
-    try {
+  const handleToggle = (id: string, completed: boolean) => updateWish(async () => {
+    const isCurrent = captureView();
+    const parsed = wishPatchSchema.safeParse({ completed: !completed });
+    if (!parsed.success) return;
+    const result = await apiPatch<{ wish: Wish }>(`/wishes/${id}`, parsed.data);
+    if (!isCurrent()) return;
+    loadEpoch.current += 1;
+    setLoading(false);
+    setWishes((prev) => prev.map((w) => w.id === id ? result.wish : w));
+  });
+
+  const handleDelete = (id: string, userId?: string) => {
+    if (userId !== currentUser?.id) { showToast('只有作者可以删除', 'error'); return; }
+    return updateWish(async () => {
+      const isCurrent = captureView();
       await apiDelete(`/wishes/${id}`);
+      if (!isCurrent()) return;
+      loadEpoch.current += 1;
+      setLoading(false);
       setWishes((prev) => prev.filter((w) => w.id !== id));
       showToast('已删除', 'success');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '删除失败', 'error');
-    }
+    });
   };
 
   if (!isOpen) return null;
@@ -205,6 +215,7 @@ export const WishListModal: React.FC<WishListModalProps> = ({ isOpen, onClose })
             <WishItem
               key={wish.id}
               wish={wish}
+              disabled={saving}
               currentUserId={currentUser?.id}
               onToggle={() => handleToggle(wish.id, wish.completed)}
               onDelete={() => handleDelete(wish.id, wish.userId)}
@@ -218,6 +229,7 @@ export const WishListModal: React.FC<WishListModalProps> = ({ isOpen, onClose })
             <WishItem
               key={wish.id}
               wish={wish}
+              disabled={saving}
               currentUserId={currentUser?.id}
               onToggle={() => handleToggle(wish.id, wish.completed)}
               onDelete={() => handleDelete(wish.id, wish.userId)}
@@ -229,9 +241,10 @@ export const WishListModal: React.FC<WishListModalProps> = ({ isOpen, onClose })
           <div className="px-4 py-3 border-t border-[var(--eye-border)] space-y-2">
             <input
               value={title}
+              disabled={saving}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="想一起做的事..."
-              maxLength={200}
+              maxLength={WISH_TITLE_MAX_LENGTH}
               className="w-full rounded-xl px-3 py-2 text-sm bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)] text-[var(--eye-text-primary)] placeholder:text-[var(--eye-text-secondary)] focus:outline-none focus:ring-2 focus:ring-primary/30"
               onKeyDown={(e) => e.key === 'Enter' && !saving && handleAdd()}
             />
@@ -239,9 +252,10 @@ export const WishListModal: React.FC<WishListModalProps> = ({ isOpen, onClose })
               <div className="flex-1 relative">
                 <input
                   value={link}
+                  disabled={saving}
                   onChange={(e) => setLink(e.target.value)}
                   placeholder="粘贴小红书 / 抖音 / 地图链接（可选）"
-                  maxLength={2000}
+                  maxLength={WISH_LINK_MAX_LENGTH}
                   inputMode="url"
                   className="w-full rounded-xl px-3 py-2 pr-8 text-sm bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)] text-[var(--eye-text-primary)] placeholder:text-[var(--eye-text-secondary)] focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
@@ -287,31 +301,30 @@ export const WishListModal: React.FC<WishListModalProps> = ({ isOpen, onClose })
 };
 
 const WishCardPreview: React.FC<{ link: string }> = ({ link }) => {
-  const [preview, setPreview] = useState<WishLinkPreview | null>(() => {
-    const url = normalizeLink(link);
-    return url ? previewCache.get(url) ?? null : null;
-  });
+  const safeHref = normalizeWishLinkInput(link);
+  const [preview, setPreview] = useState<WishLinkPreview | null>(() => safeHref ? readWishPreview(safeHref) : null);
 
   useEffect(() => {
-    const url = normalizeLink(link);
-    if (!url) return;
-    if (previewCache.has(url)) {
-      setPreview(previewCache.get(url) ?? null);
+    if (!safeHref) {
+      setPreview(null);
       return;
     }
+    setPreview(readWishPreview(safeHref));
     let cancelled = false;
-    fetchWishPreview(url).then((result) => {
+    fetchWishPreview(safeHref).then((result) => {
       if (!cancelled) setPreview(result);
     });
     return () => {
       cancelled = true;
     };
-  }, [link]);
+  }, [safeHref]);
+
+  if (!safeHref) return null;
 
   if (!preview) {
     return (
       <a
-        href={link}
+        href={safeHref}
         target="_blank"
         rel="noopener noreferrer"
         className="flex items-center gap-1 text-[11px] text-primary hover:underline mt-1"
@@ -325,7 +338,7 @@ const WishCardPreview: React.FC<{ link: string }> = ({ link }) => {
 
   return (
     <a
-      href={preview.url}
+      href={normalizeWishLinkInput(preview.url) || safeHref}
       target="_blank"
       rel="noopener noreferrer"
       className="mt-1.5 flex items-stretch gap-2 rounded-xl overflow-hidden border border-[var(--eye-border)] bg-[var(--eye-bg-primary)] active:opacity-80 transition-opacity"
@@ -354,13 +367,15 @@ const WishCardPreview: React.FC<{ link: string }> = ({ link }) => {
 
 const WishItem: React.FC<{
   wish: Wish;
+  disabled: boolean;
   currentUserId?: string;
   onToggle: () => void;
   onDelete: () => void;
-}> = ({ wish, currentUserId, onToggle, onDelete }) => (
+}> = ({ wish, disabled, currentUserId, onToggle, onDelete }) => (
   <div className={`flex items-start gap-3 rounded-2xl p-3 bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)] ${wish.completed ? 'opacity-60' : ''}`}>
     <button
       onClick={onToggle}
+      disabled={disabled}
       className={`mt-0.5 w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all shrink-0 ${
         wish.completed
           ? 'bg-primary border-primary text-white'
@@ -383,7 +398,7 @@ const WishItem: React.FC<{
       {wish.link && <WishCardPreview link={wish.link} />}
     </div>
     {wish.userId === currentUserId && (
-      <button onClick={onDelete} className="p-1 rounded-full hover:bg-red-50 dark:hover:bg-red-900/20 shrink-0">
+      <button disabled={disabled} onClick={onDelete} className="p-1 rounded-full hover:bg-red-50 dark:hover:bg-red-900/20 shrink-0">
         <Trash2 className="w-3.5 h-3.5 text-red-400" />
       </button>
     )}

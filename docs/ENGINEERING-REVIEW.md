@@ -1,0 +1,80 @@
+# 网页工程重审与渐进改造
+
+## 目标与状态（2026-12-08）
+
+保留 React/Vite、Express、Supabase 和既有网页/PWA 功能，从零设计的角度检查现状，再用行为证据逐步改造；不以换框架或增加文件数代替可靠性。分支为 `refactor/engineering-foundation`，基线 `6b17ef8`。
+
+- 第一阶段：会话隔离、日记契约、绑定数据库事务、验证入口。
+- 第二阶段：愿望/心情契约，弹窗异步生命周期，按职责拆分 Context，认证与通知解耦，显式隔离的预览迁移工具。
+- 用户已同意提交、推送、创建 PR 和调整迁移工作流；独立预览库配置由用户提供。生产迁移、合并 main 和生产发布仍须另行确认。
+- 本地验证、独立 Supabase 预览、远程 CI、新版生产验收分别记录。合成数据和本地 PG 通过不冒充生产验证。
+
+## 执行合约
+
+- 网页/PWA；保留真实数据；回归使用合成账号、内存 API 与临时数据库，不用真实账号写测。
+- 保留原有测试、审查规则、静态守卫及门槛。新增反例先复现，再修业务。
+- 保留公开 `useApp` / `useAuth` API；抽取真实职责，而非只搬常量或制造转发壳。
+- 私人 API 默认 `private, no-store`；签名头像是明确公共缓存例外。写请求不自动重试。
+
+## 实证发现 → 修复
+
+| 证实的问题 | 实现 | 对应回归 |
+| --- | --- | --- |
+| 退出/换号后的旧响应、同 token 重新登录、跨标签 ABA、取消信号与 Headers 合并缺口 | 请求固定 token + 会话版本，响应后再检查；同页/跨页统一失效；旧 finally 不释放新请求槽 | [会话回归](<../scripts/test-engineering-session.mjs>) 14 项 |
+| 缓存清理后旧请求回填，账号或伴侣切换后串缓存 | 领域缓存增加失效版本；预览缓存也按会话隔离，仅缓存成功 metadata，短时失败可重试 | 会话回归与 [React 回归](<../scripts/test-engineering-ui.mjs>) |
+| 日记 null/缺失隐私标记被当共享；PATCH 忽略清空心情 | 只有显式 false 才共享；数据库先限可见范围再分页；共享请求 schema 区分遗漏/null/空值；作者限定写入 | [日记 HTTP 回归](<../scripts/test-engineering-diary.mjs>) 16 项 |
+| 绑定多次 HTTP 写入与补偿在竞争下破坏关系 | 数据库事务统一更新双方、请求和设置；通知在提交后；缺 RPC 返回 503；页面伴侣快照阻止旧页面误解绑新关系 | [真实 PG](<../scripts/test-engineering-bindings.mjs>) 12 项、[HTTP→RPC](<../scripts/test-engineering-binding-http.mjs>) 8 项 |
+| 愿望链接类型/协议/长度不统一，显式异协议被补成 https，含凭据链接被接收 | 前后端执行同一 schema；保留裸域名/host:port 输入；规范化后再查长度与协议，排除 userinfo | [愿望 HTTP 回归](<../scripts/test-engineering-wishes.mjs>) 22 项、React 回归 |
+| 心情备注静默截断、非日期格式被接收，前端没有清空备注入口 | 前后端执行同一 schema；备注上限 500，空备注保存为 null，日期严格校验 | [心情 HTTP 回归](<../scripts/test-engineering-mood.mjs>) 16 项、React 回归 |
+| 关闭重开弹窗或切换关系/日期后，旧保存清新草稿、旧 GET 覆盖新视图、旧锁堵新写 | [视图代际守卫](<../src/shared/hooks/useViewScope.ts>) 同时检查视图、挂载与会话；请求/写锁归属代际，旧完成不操作新视图 | React 初批 10 项先全部失败；修复后连同新增用例共 15 项通过 |
+| A 的隐私修改失败把 B 的新状态回滚；聚合 Context 混合读取、CRUD 和关系写入 | [数据 hooks](<../src/app/data/useCloudAppState.ts>) 按云读取、回忆、纪念日、关系拆分；每次 await 后检查操作会话，旧操作不回滚新状态；原 Context 为兼容 facade | React 回归覆盖隐私竞态、回忆 CRUD、413 批量拆分、纪念日与设置 |
+| 通知接口失败让有效认证快照丢失；注册恢复退避后仍登录旧账号 | [通知 hook](<../src/features/notifications/useNotifications.ts>) 独立状态与命令；通知失败不推翻认证；每次退避后检查会话 | 真实 AuthProvider 两项反例先红后绿，包含在 React 回归中 |
+| SQL 测试断言未执行却退出 0 | 可用端口、原生 PG 生命周期、watchdog 与明确终态；保留原断言 | [原 SQL 验证器](<../scripts/verify-db-migration.mjs>) 36 项 |
+| 迁移 list 改结构、默认生产、SQL 与账本分事务、版本名不一致、bootstrap 全量跳过 | [迁移核心](<../scripts/lib/migrationPlan.mjs>) 显式目标与精确确认；纯 SELECT 列表；单文件与账本同事务、并发锁与规范化 ID；bootstrap 限已审计截止文件 | [迁移回归](<../scripts/test-engineering-migrations.mjs>) 15 项，包含真实 CLI 初始化、15 个仓库迁移与重放 |
+
+### SQL“空绿”根因与版本边界
+
+Windows 保留端口区间 `55357–55456` 覆盖旧固定端口 `55432`。PG 启动报 `Permission denied`，包装库启动拒绝值为空、清理挂住，其全局 beforeExit hook 又强制退出 0，断言没有运行。
+
+现在由操作系统分配 loopback 可绑定端口，直接管理 initdb/pg_ctl。使用 PostgreSQL **17.6**，与已知生产 17.6 系列对齐；`embedded-postgres@17.6.0-beta.15` 的 beta 是封装包版本，实际 `SHOW server_version` 为 17.6。首次下载平台运行时，后续复用缓存。临时本机 PG 不是 Supabase 平台、网络与生产权限的替代证明。
+
+## 验收覆盖与剩余项
+
+| 领域 | 已覆盖 | 尚待单独验证 |
+| --- | --- | --- |
+| 认证/通知 | 既有防枚举；身份/缓存失效；真实 React 认证与通知失败隔离；注册恢复竞态 | 注册邮件真实投递、系统通知送达和全部权限组合 |
+| 绑定/隐私 | 真实 PG 并发、回滚与角色执行；真实 Express/SDK/HTTP→RPC；旧页面解绑意图 | 独立平台库的当前 SHA 迁移、新版线上 E2E |
+| 愿望/日记/心情 | 共享请求契约、权限/空值/协议/长度/日期；真实组件关闭重开、切关系/日期与旧完成 | 全设备浏览器交互、完整响应 schema |
+| 回忆/纪念日/设置 | 原分页/去重测试；拆分后真实 Provider CRUD、批量 413 递归、隐私回滚 | 真上传、图片失败恢复和全部表单组合 |
+| 专注/健康/PWA | 保留统计、队列、脱敏、推送开关与订阅回归；领域缓存失效 | 长时后台、多设备并发、真机推送 |
+| 工程/发布 | 前端与共享 schema strict 检查；迁移 CLI 原子性及隔离；原有检查门槛保留 | 全后端 strict TypeScript、远程 CI 与生产发布 |
+
+## 可重复验证
+
+```bash
+npm ci
+npm run verify
+```
+
+10 个步骤包含：前端 strict 类型、共享契约 strict 类型、后端 no-undef、原 unit/HTTP/SQL、新增行为回归、路径/方法静态对齐、死码、编码、tracked secret 扫描、生产构建。路径对齐不是响应/权限证明；共享请求 schema 目前覆盖日记、愿望、心情，不代表全栈类型化。
+
+- 原测试：unit `146`、HTTP `146`、SQL `36`。
+- 新回归：session `14`、diary `16`、binding SQL `12`、binding HTTP `8`、wishes `22`、mood `16`、React `15`、migration controls `15`，共 `118` 项；不累计重复运行次数。
+- 最终完整运行：原测试 `328` 项 + 新回归 `118` 项，共 `446` 项通过，10 步终态 `VERIFICATION_COMPLETE steps=10 failed=0`。最终日志为本地 `.cache/engineering-review-20261208/final-verification.log`，主入口 gzip `21.99 kB`，低于 `25 kB` 预算。暂存后的 JavaScript 语法、工作流 YAML 与预览配置绑定也已检查通过。
+- 第一阶段浏览器验收仅覆盖演示日记新增/编辑/清心情等明确步骤。第二阶段 React 回归使用真实组件与 jsdom、合成 HTTP，不冒充完整真实浏览器或生产验收。
+- 已知非阻断提示：Browserslist 数据旧、上游 Zod pure 注释位置被 Rollup 忽略；凭据扫描的 9 个 MEDIUM 命中已逐项读源核对，为 4 个本地测试 JWT 字符串、4 个合成数据库 URL 和 1 个 SMTP 是否设置/长度的打印模板。没有真实凭据值或 HIGH 命中，未扩大扫描豁免或屏蔽检查。
+
+## 迁移与发布
+
+详细配置、命令、证据和回滚顺序见 [发布清单](<./RELEASE-CHECKLIST.md>)。
+
+1. 在独立 Supabase 预览库执行当前提交的迁移，保存 SHA、SQL manifest、账本、行数与 RPC 权限回执。
+2. 同一提交通过 PR 远程 CI；预览失败不进入生产发布。
+3. 用户另行确认生产操作后，先备份和生产增量迁移，再发布后端与网页，检查 schema cache/RPC、普通功能与数据归属。
+4. 应用回退使用上一发布；新增函数先保留，不自动删除或回写真实数据。旧后端有旧绑定竞争缺陷，仅作临时回退。
+
+当前生产未变。新关系迁移只增函数、权限与账本；函数被调用时才修改对应关系。旧网页不带预期伴侣快照仍兼容，意图保护以更新后的网页为准。
+
+## 后续路线
+
+继续逐领域推广请求/响应 schema；依据证据决定查询库与实时机制；澄清重绑后的历史共享产品规则再设计空间实体。Context 现已拆出稳定职责，但云同步和认证编排仍有复杂度，后续保持行为回归后再拆；不机械追求文件行数。

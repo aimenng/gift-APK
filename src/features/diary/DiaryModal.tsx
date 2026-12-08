@@ -1,5 +1,7 @@
 import { addDays, toDateKey } from '@/shared/utils/dateKey';
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useLayoutEffect, useState, useCallback, useRef } from 'react';
+import { useViewScope } from '@/shared/hooks/useViewScope';
+import { diaryCreateSchema, diaryPatchSchema } from '../../../shared/contracts/diary.js';
 import { BookHeart, Lock, Unlock, Plus, Trash2, X, ChevronLeft, ChevronRight, Pencil, Check } from 'lucide-react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiGet, apiPost, apiPatch, apiDelete } from '@/shared/utils/apiClient';
@@ -25,25 +27,39 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ isOpen, onClose }) => {
   const [mood, setMood] = useState('');
   const [isPrivate, setIsPrivate] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const savingRef = useRef<(() => boolean) | null>(null);
+  const loadEpoch = useRef(0);
 
   const dateKey = toDateKey(selectedDate);
+  const identity = currentUser?.id + ":" + partner?.id;
+  const captureView = useViewScope(isOpen && Boolean(currentUser?.id), identity);
+  const captureAction = useViewScope(isOpen && Boolean(currentUser?.id), identity + ":" + dateKey);
+  useLayoutEffect(() => { savingRef.current = null; setSaving(false); }, [isOpen, identity, dateKey]);
   const dayEntries = entries.filter((e) => e.date === dateKey);
 
   const loadEntries = useCallback(async () => {
     if (!currentUser?.id) return;
+    const isCurrent = captureView();
+    const epoch = ++loadEpoch.current;
     setLoading(true);
     try {
       const result = await apiGet<{ entries: DiaryEntry[] }>('/diary');
-      setEntries(result.entries || []);
-    } catch {
-      // silent
+      if (isCurrent() && epoch === loadEpoch.current) setEntries(result.entries || []);
+    } catch (error) {
+      if (isCurrent() && epoch === loadEpoch.current && !(error instanceof Error && error.name === 'AbortError')) {
+        showToast('日记加载失败，请稍后重试', 'error');
+      }
     } finally {
-      setLoading(false);
+      if (isCurrent() && epoch === loadEpoch.current) setLoading(false);
     }
-  }, [currentUser?.id]);
+  }, [currentUser?.id, partner?.id, showToast, captureView]);
 
-  useEffect(() => {
-    if (isOpen) loadEntries();
+  useLayoutEffect(() => {
+    setEntries([]);
+    setLoading(false);
+    resetComposer();
+    if (isOpen) void loadEntries();
+    return () => { loadEpoch.current += 1; };
   }, [isOpen, loadEntries]);
 
   const resetComposer = () => {
@@ -54,36 +70,38 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ isOpen, onClose }) => {
   };
 
   const handleSave = async () => {
-    if (!content.trim()) {
-      showToast('请输入日记内容', 'error');
+    if (savingRef.current || !currentUser?.id || !isOpen) return;
+    const parsed = (editingId ? diaryPatchSchema : diaryCreateSchema).safeParse({
+      content, mood: mood || null, isPrivate, ...(editingId ? {} : { date: dateKey }),
+    });
+    if (!parsed.success) {
+      showToast(parsed.error.issues[0]?.message || '请检查日记内容', 'error');
       return;
     }
+    const isCurrent = captureAction();
+    savingRef.current = isCurrent;
     setSaving(true);
     try {
       if (editingId) {
-        const result = await apiPatch<{ entry: DiaryEntry }>(`/diary/${editingId}`, {
-          content: content.trim(),
-          mood: mood || null,
-          isPrivate,
-        });
+        const result = await apiPatch<{ entry: DiaryEntry }>(`/diary/${editingId}`, parsed.data);
+        if (!isCurrent()) return;
+        loadEpoch.current += 1;
+        setLoading(false);
         const updated = result.entry;
         setEntries((prev) => prev.map((e) => (e.id === editingId ? updated : e)));
         showToast('已保存修改', 'success');
       } else {
-        await apiPost('/diary', {
-          content: content.trim(),
-          mood: mood || null,
-          date: dateKey,
-          isPrivate,
-        });
+        await apiPost('/diary', parsed.data);
+        if (!isCurrent()) return;
         await loadEntries();
+        if (!isCurrent()) return;
         showToast('日记已保存', 'success');
       }
       resetComposer();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '保存失败', 'error');
+      if (isCurrent() && !(err instanceof Error && err.name === 'AbortError')) showToast(err instanceof Error ? err.message : '保存失败', 'error');
     } finally {
-      setSaving(false);
+      if (savingRef.current === isCurrent) { savingRef.current = null; setSaving(false); }
     }
   };
 
@@ -96,13 +114,22 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ isOpen, onClose }) => {
   };
 
   const handleDelete = async (id: string) => {
+    if (savingRef.current) return;
+    const isCurrent = captureAction();
+    savingRef.current = isCurrent;
+    setSaving(true);
     try {
       await apiDelete(`/diary/${id}`);
+      if (!isCurrent()) return;
+      loadEpoch.current += 1;
+      setLoading(false);
       setEntries((prev) => prev.filter((e) => e.id !== id));
       if (editingId === id) resetComposer();
       showToast('已删除', 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '删除失败', 'error');
+      if (isCurrent() && !(err instanceof Error && err.name === 'AbortError')) showToast(err instanceof Error ? err.message : '删除失败', 'error');
+    } finally {
+      if (savingRef.current === isCurrent) { savingRef.current = null; setSaving(false); }
     }
   };
 
@@ -174,6 +201,7 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ isOpen, onClose }) => {
                 {entry.userId === currentUser?.id && (
                   <div className="flex items-center gap-1">
                     <button
+                      disabled={saving}
                       onClick={() => startEdit(entry)}
                       aria-label="编辑这篇日记"
                       className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10"
@@ -181,6 +209,7 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ isOpen, onClose }) => {
                       <Pencil className="w-3.5 h-3.5 text-[var(--eye-text-secondary)]" />
                     </button>
                     <button
+                      disabled={saving}
                       onClick={() => handleDelete(entry.id)}
                       aria-label="删除这篇日记"
                       className="p-1 rounded-full hover:bg-red-50 dark:hover:bg-red-900/20"
@@ -202,6 +231,7 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ isOpen, onClose }) => {
           <div className="px-4 py-3 border-t border-[var(--eye-border)] space-y-2 bg-[var(--eye-bg-primary)]">
             <textarea
               value={content}
+              disabled={saving}
               onChange={(e) => setContent(e.target.value)}
               placeholder={editingId ? '修改这篇日记…' : '写下今天的心情...'}
               maxLength={10000}

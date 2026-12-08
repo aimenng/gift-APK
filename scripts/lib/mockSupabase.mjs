@@ -170,7 +170,7 @@ const applyOrder = (rows, searchParams) => {
   return sorted;
 };
 
-export const createMockSupabase = ({ tables = {}, clock = Date.now() } = {}) => {
+export const createMockSupabase = ({ tables = {}, clock = Date.now(), rpcHandlers = {} } = {}) => {
   const store = new Map();
   for (const [name, rows] of Object.entries(tables)) {
     store.set(name, rows.map((row) => ({ ...row })));
@@ -218,12 +218,13 @@ export const createMockSupabase = ({ tables = {}, clock = Date.now() } = {}) => 
 
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url || '/', 'http://127.0.0.1');
+    const rpcMatch = url.pathname.match(/^\/rest\/v1\/rpc\/([^/]+)$/);
     const match = url.pathname.match(/^\/rest\/v1\/([^/]+)$/);
-    if (!match) {
+    if (!match && !rpcMatch) {
       respond(response, 404, { message: `mock postgrest: 未知路径 ${url.pathname}` });
       return;
     }
-    const name = decodeURIComponent(match[1]);
+    const name = decodeURIComponent((rpcMatch || match)[1]);
 
     let bodyText = '';
     for await (const chunk of request) bodyText += chunk;
@@ -238,6 +239,16 @@ export const createMockSupabase = ({ tables = {}, clock = Date.now() } = {}) => 
     }
 
     try {
+      if (rpcMatch) {
+        // Optional transport seam: regressions can execute the real PG function.
+        const handler = rpcHandlers[name];
+        if (request.method !== 'POST' || typeof handler !== 'function') {
+          respond(response, 404, { code: 'PGRST202', message: `Function ${name} not found` });
+          return;
+        }
+        respond(response, 200, await handler(body));
+        return;
+      }
       const rows = table(name);
       const predicate = buildPredicate(url.searchParams);
       const method = (request.method || 'GET').toUpperCase();
