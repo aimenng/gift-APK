@@ -9,9 +9,10 @@ import { postgresTlsOptions, SUPABASE_CA_FINGERPRINT } from './lib/postgresTls.m
 import { PRODUCTION_PROJECT_REF, migrationVersion, pendingMigrations, migrationBody, migrationTransaction, readMigrationLedger, validateMigrationTarget, validateDatabaseUrl } from './lib/migrationPlan.mjs';
 let passed = 0; let failed = 0;
 const test = async (name, fn) => { try { await fn(); passed++; console.log(`PASS ${name}`); } catch (error) { failed++; console.error(`FAIL ${name}: ${error.stack}`); } };
+// URL-only fixtures inspect identity/TLS options; they never authenticate and need no password.
 await test('Supabase connections trust the pinned public CA and retain hostname verification', async () => {
   for (const host of ['db.previewproject.supabase.co', 'aws-0-ap-south-1.pooler.supabase.com']) {
-    const options = postgresTlsOptions(`postgres://postgres.previewproject:test@${host}:5432/postgres?sslmode=verify-full`);
+    const options = postgresTlsOptions(`postgres://postgres.previewproject@${host}:5432/postgres?sslmode=verify-full`);
     assert.equal(options.ssl.rejectUnauthorized, true);
     assert.equal(options.ssl.checkServerIdentity, undefined, 'use the default hostname verifier');
     const certificate = new X509Certificate(options.ssl.ca.at(-1));
@@ -21,7 +22,7 @@ await test('Supabase connections trust the pinned public CA and retain hostname 
   }
 });
 await test('connection URI TLS overrides cannot replace strict options in the actual pg parser', async () => {
-  const options = postgresTlsOptions('postgres://postgres.previewproject:test@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?ssl=false&sslmode=disable&sslrootcert=other.pem&sslcert=client.pem&sslkey=key.pem&uselibpqcompat=true&application_name=tls-test');
+  const options = postgresTlsOptions('postgres://postgres.previewproject@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?ssl=false&sslmode=disable&sslrootcert=other.pem&sslcert=client.pem&sslkey=key.pem&uselibpqcompat=true&application_name=tls-test');
   assert.deepEqual([...new URL(options.connectionString).searchParams.keys()], ['application_name']);
   const parameters = new Client(options).connectionParameters;
   assert.equal(parameters.ssl.rejectUnauthorized, true);
@@ -30,7 +31,7 @@ await test('connection URI TLS overrides cannot replace strict options in the ac
 });
 await test('the provider CA is scoped to Supabase hosts rather than unrelated or lookalike domains', async () => {
   for (const host of ['database.example.test', 'aws-0.pooler.supabase.com.example.test']) {
-    const options = postgresTlsOptions(`postgres://postgres:test@${host}/postgres`);
+    const options = postgresTlsOptions(`postgres://postgres@${host}/postgres`);
     assert.deepEqual(options.ssl, { rejectUnauthorized: true });
   }
   assert.throws(() => postgresTlsOptions('https://database.example.test'), /PostgreSQL/);
@@ -110,10 +111,10 @@ await withLocalPostgres(async (client, connect) => {
     assert.throws(() => validateMigrationTarget({ ...target, confirmation: target.projectRef, mode: 'bootstrap' }), /BOOTSTRAP_THROUGH/);
   });
   await test('database URL must identify the chosen project, not just a matching environment label', async () => {
-    assert.doesNotThrow(() => validateDatabaseUrl('postgres://postgres.previewproject:test@aws-0.pooler.supabase.com:5432/postgres', 'previewproject'));
-    assert.doesNotThrow(() => validateDatabaseUrl('postgres://postgres:test@db.previewproject.supabase.co:5432/postgres', 'previewproject'));
-    assert.throws(() => validateDatabaseUrl(`postgres://postgres.${PRODUCTION_PROJECT_REF}:test@aws-0.pooler.supabase.com/postgres`, 'previewproject'), /does not match/);
-    assert.throws(() => validateDatabaseUrl('postgres://postgres:test@unrelated.test/postgres', 'previewproject'), /does not match/);
+    assert.doesNotThrow(() => validateDatabaseUrl('postgres://postgres.previewproject@aws-0.pooler.supabase.com:5432/postgres', 'previewproject'));
+    assert.doesNotThrow(() => validateDatabaseUrl('postgres://postgres@db.previewproject.supabase.co:5432/postgres', 'previewproject'));
+    assert.throws(() => validateDatabaseUrl(`postgres://postgres.${PRODUCTION_PROJECT_REF}@aws-0.pooler.supabase.com/postgres`, 'previewproject'), /does not match/);
+    assert.throws(() => validateDatabaseUrl('postgres://postgres@unrelated.test/postgres', 'previewproject'), /does not match/);
   });
   const previousEnv = { ...process.env };
   const previousExitCode = process.exitCode;
