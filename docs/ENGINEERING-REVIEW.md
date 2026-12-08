@@ -6,7 +6,7 @@
 
 - 第一阶段：会话隔离、日记契约、绑定数据库事务、验证入口。
 - 第二阶段：愿望/心情契约，弹窗异步生命周期，按职责拆分 Context，认证与通知解耦，显式隔离的预览迁移工具。
-- 用户已同意提交、推送、创建 PR 和调整迁移工作流；独立预览库配置由用户提供。生产迁移、合并 main 和生产发布仍须另行确认。
+- 用户已同意提交、推送、创建 PR、调整迁移工作流及代办独立预览配置；独立预览库与 GitHub Preview 已配置，Session pooler 两段 TLS 实连通过。生产迁移、合并 main 和生产发布仍须另行确认。
 - 本地验证、独立 Supabase 预览、远程 CI、新版生产验收分别记录。合成数据和本地 PG 通过不冒充生产验证。
 
 ## 执行合约
@@ -30,7 +30,8 @@
 | A 的隐私修改失败把 B 的新状态回滚；聚合 Context 混合读取、CRUD 和关系写入 | [数据 hooks](<../src/app/data/useCloudAppState.ts>) 按云读取、回忆、纪念日、关系拆分；每次 await 后检查操作会话，旧操作不回滚新状态；原 Context 为兼容 facade | React 回归覆盖隐私竞态、回忆 CRUD、413 批量拆分、纪念日与设置 |
 | 通知接口失败让有效认证快照丢失；注册恢复退避后仍登录旧账号 | [通知 hook](<../src/features/notifications/useNotifications.ts>) 独立状态与命令；通知失败不推翻认证；每次退避后检查会话 | 真实 AuthProvider 两项反例先红后绿，包含在 React 回归中 |
 | SQL 测试断言未执行却退出 0 | 可用端口、原生 PG 生命周期、watchdog 与明确终态；保留原断言 | [原 SQL 验证器](<../scripts/verify-db-migration.mjs>) 36 项 |
-| 迁移 list 改结构、默认生产、SQL 与账本分事务、版本名不一致、bootstrap 全量跳过 | [迁移核心](<../scripts/lib/migrationPlan.mjs>) 显式目标与精确确认；纯 SELECT 列表；单文件与账本同事务、并发锁与规范化 ID；bootstrap 限已审计截止文件 | [迁移回归](<../scripts/test-engineering-migrations.mjs>) 15 项，包含真实 CLI 初始化、15 个仓库迁移与重放 |
+| 迁移 list 改结构、默认生产、SQL 与账本分事务、版本名不一致、bootstrap 全量跳过 | [迁移核心](<../scripts/lib/migrationPlan.mjs>) 显式目标与精确确认；纯 SELECT 列表；单文件与账本同事务、并发锁与规范化 ID；bootstrap 限已审计截止文件 | [迁移回归](<../scripts/test-engineering-migrations.mjs>)，包含真实 CLI 初始化、15 个仓库迁移与重放 |
+| 独立 Supabase Session pooler 实连报 `SELF_SIGNED_CERT_IN_CHAIN`；新库默认未强制上游 TLS | [客户端 TLS 配置](<../scripts/lib/postgresTls.mjs>) 为 Supabase 主机加入指纹固定的官方公开 CA；移除 URI 的全部 TLS 覆盖项，始终校验证书和主机名；仅新预览启用平台 SSL enforcement | 迁移回归新增 3 项，共 18 项通过；独立预览实连的客户端、证书与数据库端 TLS 均为 true |
 
 ### SQL“空绿”根因与版本边界
 
@@ -59,14 +60,16 @@ npm run verify
 10 个步骤包含：前端 strict 类型、共享契约 strict 类型、后端 no-undef、原 unit/HTTP/SQL、新增行为回归、路径/方法静态对齐、死码、编码、tracked secret 扫描、生产构建。路径对齐不是响应/权限证明；共享请求 schema 目前覆盖日记、愿望、心情，不代表全栈类型化。
 
 - 原测试：unit `146`、HTTP `146`、SQL `36`。
-- 新回归：session `14`、diary `16`、binding SQL `12`、binding HTTP `8`、wishes `22`、mood `16`、React `15`、migration controls `15`，共 `118` 项；不累计重复运行次数。
-- 最终完整运行：原测试 `328` 项 + 新回归 `118` 项，共 `446` 项通过，10 步终态 `VERIFICATION_COMPLETE steps=10 failed=0`。最终日志为本地 `.cache/engineering-review-20261208/final-verification.log`，主入口 gzip `21.99 kB`，低于 `25 kB` 预算。暂存后的 JavaScript 语法、工作流 YAML 与预览配置绑定也已检查通过。
+- 第二阶段初次完整运行的新回归：session `14`、diary `16`、binding SQL `12`、binding HTTP `8`、wishes `22`、mood `16`、React `15`、migration controls `15`，共 `118` 项；不累计重复运行次数。其后补充 3 项 TLS 回归，当前迁移回归为 `18` 项。
+- 初次完整运行：原测试 `328` 项 + 新回归 `118` 项，共 `446` 项通过，10 步终态 `VERIFICATION_COMPLETE steps=10 failed=0`。最终日志为本地 `.cache/engineering-review-20261208/final-verification.log`，主入口 gzip `21.99 kB`，低于 `25 kB` 预算。暂存后的 JavaScript 语法、工作流 YAML 与预览配置绑定也已检查通过。
 - 第一阶段浏览器验收仅覆盖演示日记新增/编辑/清心情等明确步骤。第二阶段 React 回归使用真实组件与 jsdom、合成 HTTP，不冒充完整真实浏览器或生产验收。
 - 已知非阻断提示：Browserslist 数据旧、上游 Zod pure 注释位置被 Rollup 忽略；凭据扫描的 9 个 MEDIUM 命中已逐项读源核对，为 4 个本地测试 JWT 字符串、4 个合成数据库 URL 和 1 个 SMTP 是否设置/长度的打印模板。没有真实凭据值或 HIGH 命中，未扩大扫描豁免或屏蔽检查。
 
 ## 迁移与发布
 
 详细配置、命令、证据和回滚顺序见 [发布清单](<./RELEASE-CHECKLIST.md>)。
+
+独立预览实测 `SHOW server_version` 为 **17.12**，与已知生产元数据和本地 17.6 同属 PostgreSQL 17，但不是相同小版本。使用公开 Supabase CA 的方式遵循[官方说明](https://supabase.com/docs/guides/platform/ssl-enforcement)；证书[原始下载地址](https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt)通过 HTTPS 获取，指纹固定在 TLS 模块，有效期至 2031-04-26。仅当前数据库客户端信任它，不修改操作系统证书库；证书过期或指纹变化时检查会失败，须重新审计更新。实际凭据仅保存在被 Git 排除、当前 Windows 用户 DPAPI 加密的本机目录与 GitHub Preview Secret，仓库不保存实际密码或连接 URI。
 
 1. 在独立 Supabase 预览库执行当前提交的迁移，保存 SHA、SQL manifest、账本、行数与 RPC 权限回执。
 2. 同一提交通过 PR 远程 CI；预览失败不进入生产发布。

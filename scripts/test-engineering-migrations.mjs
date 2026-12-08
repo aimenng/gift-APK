@@ -3,9 +3,38 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { runMigrationCli } from './lib/migrationCli.mjs';
 import { withLocalPostgres } from './lib/localPostgres.mjs';
+import { Client } from 'pg';
+import { X509Certificate } from 'node:crypto';
+import { postgresTlsOptions, SUPABASE_CA_FINGERPRINT } from './lib/postgresTls.mjs';
 import { PRODUCTION_PROJECT_REF, migrationVersion, pendingMigrations, migrationBody, migrationTransaction, readMigrationLedger, validateMigrationTarget, validateDatabaseUrl } from './lib/migrationPlan.mjs';
 let passed = 0; let failed = 0;
 const test = async (name, fn) => { try { await fn(); passed++; console.log(`PASS ${name}`); } catch (error) { failed++; console.error(`FAIL ${name}: ${error.stack}`); } };
+await test('Supabase connections trust the pinned public CA and retain hostname verification', async () => {
+  for (const host of ['db.previewproject.supabase.co', 'aws-0-ap-south-1.pooler.supabase.com']) {
+    const options = postgresTlsOptions(`postgres://postgres.previewproject:test@${host}:5432/postgres?sslmode=verify-full`);
+    assert.equal(options.ssl.rejectUnauthorized, true);
+    assert.equal(options.ssl.checkServerIdentity, undefined, 'use the default hostname verifier');
+    const certificate = new X509Certificate(options.ssl.ca.at(-1));
+    assert.equal(certificate.ca, true);
+    assert.equal(certificate.fingerprint256, SUPABASE_CA_FINGERPRINT);
+    assert.ok(Date.parse(certificate.validTo) > Date.now());
+  }
+});
+await test('connection URI TLS overrides cannot replace strict options in the actual pg parser', async () => {
+  const options = postgresTlsOptions('postgres://postgres.previewproject:test@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?ssl=false&sslmode=disable&sslrootcert=other.pem&sslcert=client.pem&sslkey=key.pem&uselibpqcompat=true&application_name=tls-test');
+  assert.deepEqual([...new URL(options.connectionString).searchParams.keys()], ['application_name']);
+  const parameters = new Client(options).connectionParameters;
+  assert.equal(parameters.ssl.rejectUnauthorized, true);
+  assert.deepEqual(parameters.ssl.ca, options.ssl.ca);
+  assert.equal(parameters.application_name, 'tls-test');
+});
+await test('the provider CA is scoped to Supabase hosts rather than unrelated or lookalike domains', async () => {
+  for (const host of ['database.example.test', 'aws-0.pooler.supabase.com.example.test']) {
+    const options = postgresTlsOptions(`postgres://postgres:test@${host}/postgres`);
+    assert.deepEqual(options.ssl, { rejectUnauthorized: true });
+  }
+  assert.throws(() => postgresTlsOptions('https://database.example.test'), /PostgreSQL/);
+});
 await withLocalPostgres(async (client, connect) => {
   const query = async (sql) => (await client.query(sql)).rows;
   const apply = (file, sql, options) => client.query(migrationTransaction(file, sql, options));

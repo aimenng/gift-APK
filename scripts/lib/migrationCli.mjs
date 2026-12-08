@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { Client } from 'pg';
+import { postgresTlsOptions } from './postgresTls.mjs';
 import { migrationBody, migrationTransaction, pendingMigrations, readMigrationLedger, manifestHash, validateMigrationTarget, validateDatabaseUrl } from './migrationPlan.mjs';
 
 const DATA_TABLES = ['users', 'user_settings', 'memories', 'events', 'binding_requests', 'notifications', 'email_verifications', 'focus_sessions', 'focus_daily_stats', 'focus_timer_state', 'period_tracker_entries', 'diary_entries', 'wishes', 'daily_moods', 'thumbkiss_sessions', 'push_subscriptions'];
@@ -40,9 +41,7 @@ export const runMigrationCli = async ({ transport: defaultTransport = 'postgres'
     } else if (values.transport === 'postgres') {
       if (!process.env.SUPABASE_DB_URL) throw new Error('Set SUPABASE_DB_URL for the selected environment');
       const url = validateDatabaseUrl(process.env.SUPABASE_DB_URL, projectRef);
-      // Do not silently relax certificate checking through a connection-string sslmode.
-      url.searchParams.delete('sslmode');
-      const client = new Client({ connectionString: url.toString(), ssl: { rejectUnauthorized: true }, connectionTimeoutMillis: 15_000,
+      const client = new Client({ ...postgresTlsOptions(url.toString()), connectionTimeoutMillis: 15_000,
         statement_timeout: 120_000, application_name: 'gift-APK-migrations',
         ...(mode === 'list' || dryRun ? { options: '-c default_transaction_read_only=on' } : {}) });
       close = () => client.end();
