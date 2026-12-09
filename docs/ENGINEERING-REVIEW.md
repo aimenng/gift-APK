@@ -94,3 +94,15 @@ npm run verify
 | 4 | `POST /notifications` 缺 title/message 长度上限 | `NOTIFICATION_TITLE_MAX_LENGTH=120` / `NOTIFICATION_MESSAGE_MAX_LENGTH=500`，trim 后空白与超长均 400 | 已修，回归通过 |
 
 配套：`scripts/lib/mockSupabase.mjs` 新增 `mutate(name, transform)` 测试钩子（内存行时间拨快等不可从 HTTP 触达的路径）。修复后 `npm run verify` 十步全绿：原 328 项 + 新回归（含本轮新增 2 项断言，couple-features 由 86→88）+ SQL 36 项，`VERIFICATION_COMPLETE steps=10 failed=0`。
+
+## 2026-12-10 Codex P2 评审意见全量清偿
+
+PR #11 的 Codex 评审线程共提出三条 P2，全部以"先红后绿"方式修复并补回归：
+
+| # | 评审位置 | 问题 | 修复 | 回归 |
+| --- | --- | --- | --- | --- |
+| 1 | `scripts/lib/migrationCli.mjs:8` | `DATA_TABLES` 用了 `focus_sessions`/`focus_daily_stats`/`daily_moods` 三个错误表名（实际 schema 为 `focus_stats`、`daily_mood_entries`），`countData()` 对不存在的表静默跳过 → `existingRowCountsUnchanged` 恒为真（false-positive） | `DATA_TABLES` 改为真实表名并 `export`；`test-engineering-migrations.mjs` 新增"every DATA_TABLES entry exists in the fully initialized schema"断言（19 项迁移回归） | 已绿 |
+| 2 | `src/features/focus/focusStatsCache.ts:73` | 恢复倒计时完成（`updateFocusStatsCache`）作废统计读请求时，`.catch` 直接重抛 AbortError → Focus.tsx `!cached` 分支把刚完成的统计重置为空 | `.catch` 改为同用户且缓存存在时返回当前缓存（乐观值），登出/换号仍重抛 | session 回归新增"stats read superseded by a completed session keeps the updated totals" |
+| 3 | `src/features/focus/focusTimerStateCache.ts:73` | 同款：用户启动/修改计时器作废读请求后 AbortError 被当加载失败 → Focus.tsx 把刚启动的计时器重置回默认 | 同款 `.catch` 补丁：`cacheUserId === userId && cachedState` 时返回刚更新的计时器状态 | session 回归新增"timer read superseded by an optimistic update keeps the started timer"（16 项 session 回归） |
+
+修复后 `npm run verify` 十步全绿（`VERIFICATION_COMPLETE steps=10 failed=0`）；commit 已推送 `refactor/engineering-foundation`，CI 与 AI Code Review 均 success。PR #11 合并仍待用户确认（required_conversation_resolution）。

@@ -118,6 +118,15 @@ try {
     pending.resolve(response({ timerState: { mode: 'focus', timerSeconds: 1500, currentSeconds: 100, isActive: false } }));
     await request; assert.equal(duringLoad, null);
   });
+  await test('timer read superseded by an optimistic update keeps the started timer', async () => {
+    reset(); const pending = deferred(); globalThis.fetch = () => pending.promise;
+    const request = mod.fetchFocusTimerState({ userId: 'A', force: true });
+    mod.updateFocusTimerStateCache('A', { mode: 'countdown', initialSeconds: 1500, currentSeconds: 1500, isActive: true });
+    pending.resolve(response({ timerState: { mode: 'countup', initialSeconds: 300, currentSeconds: 30, isActive: true } }));
+    const settled = await request;
+    assert.deepEqual(settled, { mode: 'countdown', initialSeconds: 1500, currentSeconds: 1500, isActive: true, startedAt: null, updatedAt: null });
+    assert.deepEqual(mod.getCachedFocusTimerState('A'), settled);
+  });
   await test('stats read superseded by a completed session keeps the updated totals', async () => {
     reset(); const pending = deferred(); globalThis.fetch = () => pending.promise;
     const request = mod.fetchFocusStats({ userId: 'A', force: true });

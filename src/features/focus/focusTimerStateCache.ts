@@ -66,7 +66,11 @@ export const fetchFocusTimerState = async ({
       return next;
     })
     .catch((error) => {
-      if (revision !== cacheRevision) throw error;
+      // A superseded read (the user started or changed the timer while this
+      // request was pending) must not surface its AbortError as a load failure:
+      // Focus.tsx would reset the just-updated timer to its default when it
+      // captured no initial cache. Serve this user's current cached state
+      // instead; aborts from logout or an account switch still rethrow.
       if (cacheUserId === userId && cachedState) {
         return cachedState;
       }
