@@ -5,7 +5,10 @@ import { Client } from 'pg';
 import { postgresTlsOptions } from './postgresTls.mjs';
 import { migrationBody, migrationTransaction, pendingMigrations, readMigrationLedger, manifestHash, validateMigrationTarget, validateDatabaseUrl } from './migrationPlan.mjs';
 
-const DATA_TABLES = ['users', 'user_settings', 'memories', 'events', 'binding_requests', 'notifications', 'email_verifications', 'focus_sessions', 'focus_daily_stats', 'focus_timer_state', 'period_tracker_entries', 'diary_entries', 'wishes', 'daily_moods', 'thumbkiss_sessions', 'push_subscriptions'];
+// Must match the real public tables created by schema.sql and the migration files:
+// countData() uses this list to prove migrations left row counts unchanged, so a
+// wrong name silently excludes that table from the receipt's before/after counts.
+export const DATA_TABLES = ['users', 'user_settings', 'memories', 'events', 'binding_requests', 'notifications', 'email_verifications', 'focus_stats', 'focus_timer_state', 'period_tracker_entries', 'diary_entries', 'wishes', 'daily_mood_entries', 'thumbkiss_sessions', 'push_subscriptions'];
 
 export const runMigrationCli = async ({ transport: defaultTransport = 'postgres', argv = process.argv.slice(2), adapterFactory } = {}) => {
   let close = async () => {};

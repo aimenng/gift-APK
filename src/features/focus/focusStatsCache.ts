@@ -85,7 +85,10 @@ export const fetchFocusStats = async ({
       return stats;
     })
     .catch((error) => {
-      if (revision !== cacheRevision) throw error;
+      // A superseded read (updateFocusStatsCache recorded just-completed session
+      // totals, or a newer read started) must not surface its AbortError as a load
+      // failure: Focus.tsx would reset those totals to EMPTY_STATS. Serve this
+      // user's current cached stats whenever they exist; cache misses still throw.
       if (cacheUserId === userId && cachedStats) {
         return cachedStats;
       }

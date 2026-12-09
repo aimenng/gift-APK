@@ -1,7 +1,7 @@
 // Deterministic migration control tests on disposable PostgreSQL 17.6. No external projects or secrets.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { runMigrationCli } from './lib/migrationCli.mjs';
+import { runMigrationCli, DATA_TABLES } from './lib/migrationCli.mjs';
 import { withLocalPostgres } from './lib/localPostgres.mjs';
 import { Client } from 'pg';
 import { X509Certificate } from 'node:crypto';
@@ -143,6 +143,10 @@ await withLocalPostgres(async (client, connect) => {
       const receipt = JSON.parse(fs.readFileSync(evidenceDir + '/first.json', 'utf8'));
       assert.equal(receipt.checks.rpcPrivileges, true); assert.deepEqual(receipt.pending, []);
       assert.ok(receipt.serverVersion.startsWith('17.6'));
+    });
+    await test('every DATA_TABLES entry exists in the fully initialized schema', async () => {
+      const tables = (await query("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")).map((row) => row.tablename);
+      for (const table of DATA_TABLES) assert.ok(tables.includes(table), `DATA_TABLES references missing table ${table}`);
     });
     await test('real CLI replay preserves a synthetic user and produces complete current-manifest evidence', async () => {
       await query("INSERT INTO public.users(email,password_hash,invitation_code) VALUES ('preview@example.test','synthetic-hash','GIFT-TEST')");

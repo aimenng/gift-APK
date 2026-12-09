@@ -118,6 +118,16 @@ try {
     pending.resolve(response({ timerState: { mode: 'focus', timerSeconds: 1500, currentSeconds: 100, isActive: false } }));
     await request; assert.equal(duringLoad, null);
   });
+  await test('stats read superseded by a completed session keeps the updated totals', async () => {
+    reset(); const pending = deferred(); globalThis.fetch = () => pending.promise;
+    const request = mod.fetchFocusStats({ userId: 'A', force: true });
+    const updated = { todayFocusTime: 42, todaySessions: 3, streak: 2, totalSessions: 7, lastFocusDate: null };
+    mod.updateFocusStatsCache('A', updated);
+    pending.resolve(response({ stats: { todayFocusTime: 1, todaySessions: 1, streak: 1, totalSessions: 1, lastFocusDate: null } }));
+    const settled = await request;
+    assert.deepEqual(settled, updated);
+    assert.deepEqual(mod.getCachedFocusStats('A'), updated);
+  });
   for (const [label, fetcher, clear, cached, body] of [
     ['timer', () => mod.fetchFocusTimerState({ userId: 'A', force: true }), mod.clearFocusTimerStateCache, () => mod.getCachedFocusTimerState('A'), { timerState: { mode: 'focus', currentSeconds: 80 } }],
     ['stats', () => mod.fetchFocusStats({ userId: 'A', force: true }), mod.clearFocusStatsCache, () => mod.getCachedFocusStats('A'), { stats: { todayFocusTime: 10 } }],
