@@ -41,6 +41,23 @@ const { RANDOM_ROTATIONS, MEMORY_TITLE_MAX_LENGTH, EVENT_TITLE_MAX_LENGTH, EVENT
 
 const router = Router();
 
+const EVENT_IMAGE_MAX_LENGTH = 2048;
+const EVENT_IMAGE_ALLOWED_PREFIXES = ['/api/images/', '/api/avatars/', 'https://'];
+
+function normalizeEventImage(raw) {
+  if (raw === undefined || raw === null) return '';
+  if (typeof raw !== 'string') throw buildHttpError(400, 'image 必须是字符串');
+  const value = raw.trim();
+  if (!value) return '';
+  if (value.length > EVENT_IMAGE_MAX_LENGTH) {
+    throw buildHttpError(400, `image 过长（≤${EVENT_IMAGE_MAX_LENGTH} 字符）`);
+  }
+  if (!EVENT_IMAGE_ALLOWED_PREFIXES.some((p) => value.startsWith(p))) {
+    throw buildHttpError(400, 'image 必须以 /api/images/、/api/avatars/ 或 https:// 开头');
+  }
+  return value;
+}
+
 router.post(
   '/events',
   requireAuth,
@@ -55,6 +72,7 @@ router.post(
     const normalizedType = normalizeRequiredText(type, 'type', EVENT_TYPE_MAX_LENGTH);
     const normalizedSubtitle = normalizeOptionalText(subtitle, 'subtitle', EVENT_SUBTITLE_MAX_LENGTH);
     assertDateString(normalizedDate, 'date');
+    const normalizedImage = normalizeEventImage(image);
 
     pruneRecentEventCreateMap();
     const dedupKey = buildEventCreateDedupKey(
@@ -82,7 +100,7 @@ router.post(
         subtitle: normalizedSubtitle,
         date: normalizedDate,
         type: normalizedType,
-        image: image || '',
+        image: normalizedImage,
       };
 
       const { data, error } = await supabase.from('events').insert(payload).select('*').single();
@@ -121,7 +139,9 @@ router.patch(
     if (typeof type === 'string') {
       payload.type = normalizeRequiredText(type, 'type', EVENT_TYPE_MAX_LENGTH);
     }
-    if (typeof image === 'string') payload.image = image;
+    if (image !== undefined) {
+      payload.image = normalizeEventImage(image);
+    }
     if (Object.keys(payload).length === 0) throw buildHttpError(400, '没有可更新的字段');
 
     const { data, error } = await supabase

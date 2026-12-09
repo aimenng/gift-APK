@@ -81,3 +81,16 @@ npm run verify
 ## 后续路线
 
 继续逐领域推广请求/响应 schema；依据证据决定查询库与实时机制；澄清重绑后的历史共享产品规则再设计空间实体。Context 现已拆出稳定职责，但云同步和认证编排仍有复杂度，后续保持行为回归后再拆；不机械追求文件行数。
+
+## 2026-12-10 深夜审计：13 领域路由全量复查与四项缺陷修复
+
+睡前授权下完成 13 个领域路由全文复读（diary/mood/wishes 早前已契约化；bindings 为 RPC 薄适配层）。确认无缺陷的领域：focus（timer-state 全字段校验+RPC 事务）、period（日期/白名单/归属）、settings（disconnect 意图守卫+RPC）、memories（图链校验+去重+清理）、state、push（endpoint 改绑+429 倒计时+脱敏 reason）。发现并修复四项：
+
+| # | 缺陷 | 修复 | 状态 |
+| --- | --- | --- | --- |
+| 1 | `POST /thumbkiss/:id/press` 无会话成员校验——任意合法用户可对任意 session id press（水平越权） | press 前比对 `initiator_id/receiver_id`，非参与者 403；`test-couple-features.mjs` 新增 tokenC 越权 press 断言 | 已修，回归通过 |
+| 2 | thumbkiss press 只查 `status==='expired'`，`expires_at` 时间已过但状态未翻转的会话仍可 press | press 前校验 `expires_at < now`：先翻转 status='expired' 再 400；mock `mutate()` 时间拨快反例断言 | 已修，回归通过 |
+| 3 | `POST/PATCH /events` 的 image 字段无长度/格式校验，任意字符串直入库 | `normalizeEventImage()`：非字符串/长度>2048/前缀不在 `/api/images/`、`/api/avatars/`、`https://` 白名单均 400；空串放行 | 已修，回归通过 |
+| 4 | `POST /notifications` 缺 title/message 长度上限 | `NOTIFICATION_TITLE_MAX_LENGTH=120` / `NOTIFICATION_MESSAGE_MAX_LENGTH=500`，trim 后空白与超长均 400 | 已修，回归通过 |
+
+配套：`scripts/lib/mockSupabase.mjs` 新增 `mutate(name, transform)` 测试钩子（内存行时间拨快等不可从 HTTP 触达的路径）。修复后 `npm run verify` 十步全绿：原 328 项 + 新回归（含本轮新增 2 项断言，couple-features 由 86→88）+ SQL 36 项，`VERIFICATION_COMPLETE steps=10 failed=0`。

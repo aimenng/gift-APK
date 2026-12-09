@@ -352,6 +352,9 @@ try {
     const strangerView = await get(`/api/thumbkiss/${sessionId}`, tokenC);
     check('无关的人查这个会话 -> 4xx', strangerView.status >= 400, `got ${strangerView.status}`);
 
+    const strangerPress = await post(`/api/thumbkiss/${sessionId}/press`, tokenC, {});
+    check('无关的人按这个会话 -> 403', strangerPress.status === 403, `got ${strangerPress.status}`);
+
     const soloInitiate = await post('/api/thumbkiss/initiate', tokenC, {});
     check('没有伴侣的人发起 -> 400', soloInitiate.status === 400, `got ${soloInitiate.status}`);
   }
@@ -368,6 +371,18 @@ try {
     check('过期后能开新会话', freshId !== firstId, `${freshId} vs ${firstId}`);
     check('新会话仍是 pending', fresh.payload?.session?.status === 'pending');
     check('会话总数不是无限增长（旧的被标记 expired 或被忽略）', store.length >= 1);
+
+    // expires_at 已过但 status 未翻转：press 必须拒绝（防时间绕过）
+    const staleRow = mock.rows('thumbkiss_sessions').find((r) => r.id === freshId);
+    if (staleRow) {
+      const savedExpiry = staleRow.expires_at;
+      mock.mutate('thumbkiss_sessions', (row) =>
+        row.id === freshId ? { ...row, expires_at: new Date(Date.now() - 60_000).toISOString() } : row
+      );
+      const pressStale = await post(`/api/thumbkiss/${freshId}/press`, tokenA, {});
+      check('expires_at 已过的会话 press -> 400', pressStale.status === 400, `got ${pressStale.status}`);
+      mock.mutate('thumbkiss_sessions', (row) => (row.id === freshId ? { ...row, expires_at: savedExpiry } : row));
+    }
   }
 
   console.log('\n[7] 愿望链接预览：SSRF 必须被拦住');

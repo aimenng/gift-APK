@@ -383,5 +383,12 @@ export const createMockSupabase = ({ tables = {}, clock = Date.now(), rpcHandler
       }),
     /** 直接从内存读表，用于断言"接口说自己做了什么"和"库里实际是什么"是否一致。 */
     rows: (name) => (store.get(name) || []).map((row) => ({ ...row })),
+    /** 测试用：直接改内存行（模拟时间流逝、状态翻转等不可从 HTTP 触达的路径）。 */
+    mutate: (name, transform) => {
+      const rows = store.get(name);
+      if (!rows) return;
+      const next = rows.map((row) => transform({ ...row }));
+      store.set(name, next);
+    },
   };
 };

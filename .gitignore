@@ -39,3 +39,6 @@ android/app/*.keystore
 
 # 平台凭证（Vercel / Supabase Token），只在本机
 .secrets/
+
+.vercel
+.env*

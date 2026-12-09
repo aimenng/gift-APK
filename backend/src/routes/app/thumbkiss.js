@@ -126,7 +126,24 @@ router.post(
     if (fetchError) throw fetchError;
     if (!session) throw buildHttpError(404, 'Thumbkiss 会话不存在');
 
+    const isParticipant = session.initiator_id === req.userId || session.receiver_id === req.userId;
+    if (!isParticipant) {
+      throw buildHttpError(403, '无权访问该 Thumbkiss 会话');
+    }
+
     if (session.status === 'expired') {
+      throw buildHttpError(400, 'Thumbkiss 会话已过期');
+    }
+
+    // 时间已过但状态还没翻转的会话同样视为过期（与 GET /thumbkiss/:id 的自动过期一致）。
+    if (
+      (session.status === 'pending' || session.status === 'connected') &&
+      new Date(session.expires_at) < new Date()
+    ) {
+      await supabase
+        .from('thumbkiss_sessions')
+        .update({ status: 'expired' })
+        .eq('id', req.params.id);
       throw buildHttpError(400, 'Thumbkiss 会话已过期');
     }
 

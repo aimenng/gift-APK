@@ -41,6 +41,9 @@ const { RANDOM_ROTATIONS, MEMORY_TITLE_MAX_LENGTH, EVENT_TITLE_MAX_LENGTH, EVENT
 
 const router = Router();
 
+const NOTIFICATION_TITLE_MAX_LENGTH = 120;
+const NOTIFICATION_MESSAGE_MAX_LENGTH = 500;
+
 router.get(
   '/notifications',
   requireAuth,
@@ -69,12 +72,24 @@ router.post(
     }
     const notificationType = type === 'interaction' ? 'interaction' : 'system';
 
+    const normalizedTitle = String(title).trim();
+    const normalizedMessage = String(message).trim();
+    if (!normalizedTitle || !normalizedMessage) {
+      throw buildHttpError(400, 'title 和 message 不能为空白');
+    }
+    if (normalizedTitle.length > NOTIFICATION_TITLE_MAX_LENGTH) {
+      throw buildHttpError(400, `title 过长（≤${NOTIFICATION_TITLE_MAX_LENGTH} 字符）`);
+    }
+    if (normalizedMessage.length > NOTIFICATION_MESSAGE_MAX_LENGTH) {
+      throw buildHttpError(400, `message 过长（≤${NOTIFICATION_MESSAGE_MAX_LENGTH} 字符）`);
+    }
+
     const { data, error } = await supabase
       .from('notifications')
       .insert({
         user_id: req.userId,
-        title: String(title).trim(),
-        message: String(message).trim(),
+        title: normalizedTitle,
+        message: normalizedMessage,
         type: notificationType,
       })
       .select('*')
