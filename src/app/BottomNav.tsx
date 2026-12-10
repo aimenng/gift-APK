@@ -10,7 +10,7 @@ interface BottomNavProps {
 export const BottomNav: React.FC<BottomNavProps> = ({ currentView, onChangeView }) => {
   return (
     <div className="absolute bottom-0 left-0 right-0 z-50 pointer-events-none w-full">
-      <div className="absolute inset-0 bg-eye-bg-primary/85 backdrop-blur-2xl border-t border-[var(--eye-border)] pointer-events-auto h-full pb-safe-bottom shadow-[0_-4px_20px_rgba(0,0,0,0.03)]" />
+      <div className="absolute inset-0 bg-eye-bg-primary/90 backdrop-blur-2xl border-t border-[var(--eye-border)] pointer-events-auto h-full pb-safe-bottom" />
 
       <nav className="relative pointer-events-auto grid grid-cols-4 items-end px-2 pt-2 pb-safe-bottom w-full" aria-label="主导航">
         <NavItem
@@ -27,29 +27,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentView, onChangeView 
           onClick={() => onChangeView(View.ANNIVERSARY)}
         />
 
-        <button
+        <NavItem
+          icon={Timer}
+          label="专注"
+          isActive={currentView === View.FOCUS}
           onClick={() => onChangeView(View.FOCUS)}
-          className="flex flex-col items-center gap-1 group w-full pb-3 relative -top-4"
-          aria-label="专注计时器"
-          aria-current={currentView === View.FOCUS ? 'page' : undefined}
-        >
-          <div
-            className={`flex items-center justify-center w-14 h-14 rounded-2xl shadow-lg transition-all duration-300 group-active:scale-90 ${
-              currentView === View.FOCUS
-                ? 'bg-gradient-to-br from-primary to-[#9aad67] text-white shadow-glow scale-105'
-                : 'bg-gradient-to-br from-primary to-[#9aad67] text-white shadow-primary/30'
-            }`}
-          >
-            <Timer className="w-6 h-6" strokeWidth={2} />
-          </div>
-          <span
-            className={`text-[11px] font-semibold transition-colors ${
-              currentView === View.FOCUS ? 'text-primary' : 'text-gray-400'
-            }`}
-          >
-            专注
-          </span>
-        </button>
+        />
 
         <NavItem
           icon={User}
@@ -72,17 +55,17 @@ interface NavItemProps {
 const NavItem: React.FC<NavItemProps> = ({ icon: Icon, label, isActive, onClick }) => (
   <button
     onClick={onClick}
-    className={`nav-pill ${isActive ? 'active' : ''} flex flex-col items-center gap-1 group w-full pb-3 pt-1 transition-all duration-300`}
+    className="flex flex-col items-center gap-1 group w-full pb-3 pt-1 transition-all duration-200"
     aria-label={label}
+    aria-current={isActive ? 'page' : undefined}
   >
-    <div className={`relative p-2 rounded-xl transition-all duration-300 ${isActive ? 'bg-primary/10' : ''}`}>
+    <div className={`relative p-2 rounded-xl transition-all duration-200 ${isActive ? 'bg-primary/10' : ''}`}>
       <Icon
-        className={`w-6 h-6 transition-all duration-300 ${isActive ? 'text-primary scale-110' : 'text-gray-400 group-hover:text-gray-500'}`}
-        strokeWidth={isActive ? 2.2 : 1.5}
+        className={`w-5 h-5 transition-all duration-200 ${isActive ? 'text-primary' : 'text-[var(--eye-text-secondary)] group-hover:text-[var(--eye-text-primary)]'}`}
+        strokeWidth={isActive ? 2.2 : 1.8}
       />
-      {isActive && <div className="absolute inset-0 bg-primary/5 rounded-xl animate-bounce-in" />}
     </div>
-    <span className={`text-[11px] font-semibold transition-colors ${isActive ? 'text-primary' : 'text-gray-400'}`}>
+    <span className={`text-[11px] font-medium transition-colors ${isActive ? 'text-primary' : 'text-[var(--eye-text-secondary)]'}`}>
       {label}
     </span>
   </button>

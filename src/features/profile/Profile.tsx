@@ -255,7 +255,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   }}
                 />
               </div>
-              <div className="z-30 flex items-center justify-center size-8 bg-gradient-to-br from-rose-400 to-pink-500 rounded-full shadow-lg text-white animate-heartbeat">
+              <div className="z-30 flex items-center justify-center size-8 bg-rose-500 rounded-full shadow-lg text-white animate-heartbeat">
                 <Heart className="w-4 h-4 fill-current" />
               </div>
               <div className="absolute left-1/2 -translate-x-[calc(50%-20px)] z-20">
@@ -281,7 +281,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           <div className="w-full mb-4 mt-6">
             <div className="flex items-start sm:items-center justify-between rounded-2xl bg-[var(--eye-bg-secondary)] p-3.5 sm:p-4 shadow-sm border border-[var(--eye-border)] gap-2.5 sm:gap-3">
               <div className="flex items-center gap-3 min-w-0 flex-1">
-                <div className="size-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-white shadow-md shrink-0">
+                <div className="size-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
                   <Palette className="w-5 h-5" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -299,7 +299,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             <div className="rounded-2xl bg-[var(--eye-bg-secondary)] p-4 shadow-sm border border-[var(--eye-border)]">
               <div className="flex items-center justify-between mb-3 gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="size-10 rounded-xl bg-gradient-to-br from-red-400 to-pink-500 flex items-center justify-center text-white shadow-md shrink-0">
+                  <div className="size-10 rounded-xl bg-rose-500/10 flex items-center justify-center text-rose-500 shrink-0">
                     <Heart className="w-5 h-5 fill-current" />
                   </div>
                   <div className="min-w-0">
@@ -358,7 +358,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </div>
 
           <div className="w-full mb-4">
-            <div className="rounded-2xl bg-gradient-to-br from-primary/10 via-sage/5 to-primary/5 p-4 border border-primary/15 shadow-sm">
+            <div className="rounded-2xl bg-[var(--eye-bg-secondary)] p-4 border border-[var(--eye-border)]">
               <div className="flex items-center justify-between mb-3 gap-3">
                 <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">邀请码绑定状态</p>
                 <span
@@ -407,162 +407,85 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             </div>
           </div>
 
+          {/* ── 我的：精简两格（通知 + 更多功能） ── */}
           <div className="w-full grid grid-cols-2 gap-3 mb-4 items-stretch">
             <SettingsCard
               icon={<Bell className="w-5 h-5" />}
-              gradient="from-orange-400 to-orange-500"
               title="通知提醒"
               subtitle={unreadCount > 0 ? `${unreadCount} 条未读消息` : '暂无新消息'}
               dot={unreadCount > 0}
               onClick={handleNotificationClick}
             />
 
-            <div className={`relative transition-all duration-300 ease-in-out ${showMore ? 'col-span-2' : ''}`}>
-              {!showMore ? (
-                <button
-                  onClick={() => setShowMore(true)}
-                  className="w-full min-h-[126px] rounded-2xl bg-[var(--eye-bg-secondary)] p-4 text-left shadow-sm border border-[var(--eye-border)] transition-all hover:-translate-y-0.5 hover:shadow-soft active:scale-[0.99] flex flex-col"
-                >
-                  <div className="mb-3 size-11 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-500 flex items-center justify-center text-white shadow-md shrink-0">
-                    <Grid className="w-5 h-5" />
-                  </div>
-                  <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight break-words">
-                    更多功能
-                  </p>
-                  <p className="text-[var(--eye-text-secondary)] text-xs mt-1 leading-tight truncate">
-                    探索无限可能
-                  </p>
-                </button>
-              ) : (
-                <div className="rounded-2xl bg-[var(--eye-bg-secondary)] p-3 shadow-sm border border-[var(--eye-border)] animate-fade-in-up">
-                  <div className="flex items-center justify-between mb-3 px-1">
-                    <span className="text-[var(--eye-text-primary)] text-sm font-bold">更多功能</span>
-                    <button
-                      onClick={() => setShowMore(false)}
-                      className="p-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-                    >
-                      <X className="w-4 h-4 text-[var(--eye-text-secondary)]" />
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      onClick={handleOpenPeriodTracker}
-                      className="rounded-2xl p-4 text-left border border-rose-200/60 dark:border-rose-500/20 bg-gradient-to-br from-pink-50 to-rose-50 dark:from-rose-900/30 dark:to-pink-900/20 transition-all hover:-translate-y-0.5 hover:shadow-soft min-h-[126px] flex flex-col disabled:opacity-60 disabled:cursor-not-allowed"
-                    >
-                      <div className="mb-3 size-11 rounded-2xl bg-gradient-to-br from-pink-500 to-rose-500 text-white flex items-center justify-center shadow-md shrink-0">
-                        <Heart className="w-5 h-5" />
-                      </div>
-                      <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">经期 & 情绪</p>
-                      <p className="text-[var(--eye-text-secondary)] text-xs mt-1 leading-tight">同步身体状态</p>
-                    </button>
-
-                    <button
-                      onClick={() => setShowPixelAvatar(true)}
-                      className="relative rounded-2xl p-4 text-left border border-amber-200/70 dark:border-amber-500/25 bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-900/30 dark:to-orange-900/20 transition-all hover:-translate-y-0.5 hover:shadow-soft min-h-[126px] flex flex-col overflow-hidden"
-                    >
-                      <div className="absolute -right-8 -bottom-8 w-24 h-24 rounded-full bg-amber-300/30 blur-xl pointer-events-none" />
-                      <span className="absolute top-3 right-3 rounded-full bg-amber-500/90 text-white text-[10px] px-2 py-0.5 font-semibold tracking-wide shadow">特典</span>
-                      <div className="mb-3 size-11 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center shadow-md shrink-0 ring-1 ring-white/40">
-                        <PixelLanPreviewIcon />
-                      </div>
-                      <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">像素小兰</p>
-                      <p className="text-[var(--eye-text-secondary)] text-xs mt-1 leading-tight">可滑动查看形象</p>
-                    </button>
-
-                    <button
-                      onClick={() => setShowAnimatedAvatar(true)}
-                      className="relative rounded-2xl p-4 text-left border border-cyan-200/70 dark:border-cyan-500/25 bg-gradient-to-br from-cyan-50 to-teal-50 dark:from-cyan-900/30 dark:to-teal-900/20 transition-all hover:-translate-y-0.5 hover:shadow-soft min-h-[126px] flex flex-col overflow-hidden"
-                    >
-                      <div className="absolute -right-8 -bottom-8 w-24 h-24 rounded-full bg-cyan-300/30 blur-xl pointer-events-none" />
-                      <span className="absolute top-3 right-3 rounded-full bg-cyan-500/90 text-white text-[10px] px-2 py-0.5 font-semibold tracking-wide shadow">新功能</span>
-                      <div className="mb-3 size-11 rounded-2xl bg-gradient-to-br from-cyan-500 to-teal-500 text-white flex items-center justify-center shadow-md shrink-0 ring-1 ring-white/40">
-                        <AnimatedLanPreviewIcon />
-                      </div>
-                      <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">动画小兰</p>
-                      <p className="text-[var(--eye-text-secondary)] text-xs mt-1 leading-tight">五个形象卡通版</p>
-                    </button>
-
-                    <button
-                      onClick={() => setShowDiary(true)}
-                      className="rounded-2xl p-4 text-left border border-indigo-200/70 dark:border-indigo-500/25 bg-gradient-to-br from-indigo-50 to-blue-50 dark:from-indigo-900/30 dark:to-blue-900/20 transition-all hover:-translate-y-0.5 hover:shadow-soft min-h-[126px] flex flex-col"
-                    >
-                      <div className="mb-3 size-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-500 text-white flex items-center justify-center shadow-md shrink-0">
-                        <BookHeart className="w-5 h-5" />
-                      </div>
-                      <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">日记本</p>
-                      <p className="text-[var(--eye-text-secondary)] text-xs mt-1 leading-tight">记录每日心情</p>
-                    </button>
-
-                    <button
-                      onClick={() => setShowWishes(true)}
-                      className="rounded-2xl p-4 text-left border border-amber-200/70 dark:border-amber-500/25 bg-gradient-to-br from-amber-50 to-yellow-50 dark:from-amber-900/30 dark:to-yellow-900/20 transition-all hover:-translate-y-0.5 hover:shadow-soft min-h-[126px] flex flex-col"
-                    >
-                      <div className="mb-3 size-11 rounded-2xl bg-gradient-to-br from-amber-500 to-yellow-500 text-white flex items-center justify-center shadow-md shrink-0">
-                        <Sparkles className="w-5 h-5" />
-                      </div>
-                      <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">愿望清单</p>
-                      <p className="text-[var(--eye-text-secondary)] text-xs mt-1 leading-tight">想一起做的事</p>
-                    </button>
-
-                    <button
-                      onClick={() => setShowMood(true)}
-                      className="rounded-2xl p-4 text-left border border-emerald-200/70 dark:border-emerald-500/25 bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-900/30 dark:to-teal-900/20 transition-all hover:-translate-y-0.5 hover:shadow-soft min-h-[126px] flex flex-col"
-                    >
-                      <div className="mb-3 size-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-md shrink-0">
-                        <Smile className="w-5 h-5" />
-                      </div>
-                      <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">每日心情</p>
-                      <p className="text-[var(--eye-text-secondary)] text-xs mt-1 leading-tight">同步情绪状态</p>
-                    </button>
-
-                    <button
-                      onClick={() => setShowThumbkiss(true)}
-                      className="rounded-2xl p-4 text-left border border-pink-200/70 dark:border-pink-500/25 bg-gradient-to-br from-pink-50 to-rose-50 dark:from-pink-900/30 dark:to-rose-900/20 transition-all hover:-translate-y-0.5 hover:shadow-soft min-h-[126px] flex flex-col"
-                    >
-                      <div className="mb-3 size-11 rounded-2xl bg-gradient-to-br from-pink-500 to-rose-500 text-white flex items-center justify-center shadow-md shrink-0">
-                        <HeartPulse className="w-5 h-5" />
-                      </div>
-                      <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">拇指之吻</p>
-                      <p className="text-[var(--eye-text-secondary)] text-xs mt-1 leading-tight">同步按下感受心跳</p>
-                    </button>
-
-                    <button
-                      onClick={() => setShowNudge(true)}
-                      className="rounded-2xl p-4 text-left border border-rose-200/70 dark:border-rose-500/25 bg-gradient-to-br from-rose-50 to-orange-50 dark:from-rose-900/30 dark:to-orange-900/20 transition-all hover:-translate-y-0.5 hover:shadow-soft min-h-[126px] flex flex-col"
-                    >
-                      <div className="mb-3 size-11 rounded-2xl bg-gradient-to-br from-rose-500 to-orange-400 text-white flex items-center justify-center shadow-md shrink-0">
-                        <BellRing className="w-5 h-5" />
-                      </div>
-                      <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">想你了</p>
-                      <p className="text-[var(--eye-text-secondary)] text-xs mt-1 leading-tight">对方手机会弹通知</p>
-                    </button>
-
-                    <button
-                      onClick={handleFeedbackClick}
-                      className="rounded-2xl p-4 text-left border border-[var(--eye-border)] bg-eye-bg-primary/40 transition-all hover:-translate-y-0.5 hover:shadow-soft min-h-[126px] flex flex-col"
-                    >
-                      <div className="mb-3 size-11 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-500 text-white flex items-center justify-center shadow-md shrink-0">
-                        <HelpCircle className="w-5 h-5" />
-                      </div>
-                      <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">帮助反馈</p>
-                      <p className="text-[var(--eye-text-secondary)] text-xs mt-1 leading-tight">联系我们</p>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
             {!showMore && (
               <SettingsCard
-                icon={<HelpCircle className="w-5 h-5" />}
-                gradient="from-violet-500 to-purple-500"
-                title="帮助反馈"
-                subtitle="联系我们"
-                onClick={handleFeedbackClick}
+                icon={<Grid className="w-5 h-5" />}
+                title="更多功能"
+                subtitle="探索无限可能"
+                onClick={() => setShowMore(true)}
               />
             )}
           </div>
+
+          {/* ── 更多功能：苹果风网格 ── */}
+          {showMore && (
+            <div className="w-full mb-4 animate-fade-in-up">
+              <div className="rounded-2xl bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)] overflow-hidden">
+                {/* header */}
+                <div className="flex items-center justify-between px-4 pt-4 pb-3">
+                  <h3 className="text-[var(--eye-text-primary)] text-sm font-bold tracking-tight">更多功能</h3>
+                  <button
+                    onClick={() => setShowMore(false)}
+                    className="size-7 rounded-full bg-[var(--eye-border)] hover:bg-[var(--eye-text-secondary)]/20 flex items-center justify-center transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5 text-[var(--eye-text-secondary)]" />
+                  </button>
+                </div>
+
+                {/* 情侣互动 */}
+                <div className="px-4 pb-3">
+                  <p className="text-[var(--eye-text-secondary)] text-[11px] font-medium tracking-wide uppercase mb-2">情侣互动</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <FeatureTile icon={Heart} label="经期 & 情绪" desc="同步身体状态" onClick={handleOpenPeriodTracker} />
+                    <FeatureTile icon={Smile} label="每日心情" desc="同步情绪状态" onClick={() => setShowMood(true)} />
+                    <FeatureTile icon={HeartPulse} label="拇指之吻" desc="同步按下感受心跳" onClick={() => setShowThumbkiss(true)} />
+                    <FeatureTile icon={BellRing} label="想你了" desc="对方手机会弹通知" onClick={() => setShowNudge(true)} />
+                  </div>
+                </div>
+
+                <div className="mx-4 h-px bg-[var(--eye-border)]" />
+
+                {/* 记录与回忆 */}
+                <div className="px-4 py-3">
+                  <p className="text-[var(--eye-text-secondary)] text-[11px] font-medium tracking-wide uppercase mb-2">记录与回忆</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <FeatureTile icon={BookHeart} label="日记本" desc="记录每日心情" onClick={() => setShowDiary(true)} />
+                    <FeatureTile icon={Sparkles} label="愿望清单" desc="想一起做的事" onClick={() => setShowWishes(true)} />
+                  </div>
+                </div>
+
+                <div className="mx-4 h-px bg-[var(--eye-border)]" />
+
+                {/* 形象展示 */}
+                <div className="px-4 py-3">
+                  <p className="text-[var(--eye-text-secondary)] text-[11px] font-medium tracking-wide uppercase mb-2">形象展示</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <FeatureTile icon={PixelLanPreviewIcon} label="像素小兰" desc="可滑动查看形象" badge="特典" onClick={() => setShowPixelAvatar(true)} />
+                    <FeatureTile icon={AnimatedLanPreviewIcon} label="动画小兰" desc="五个形象卡通版" badge="新" onClick={() => setShowAnimatedAvatar(true)} />
+                  </div>
+                </div>
+
+                <div className="mx-4 h-px bg-[var(--eye-border)]" />
+
+                {/* 帮助反馈 */}
+                <div className="px-4 py-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <FeatureTile icon={HelpCircle} label="帮助反馈" desc="联系我们" onClick={handleFeedbackClick} />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </main>
 
@@ -826,4 +749,43 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     </div>
   );
 };
+
+/* ── FeatureTile：苹果风网格单元格 ── */
+function FeatureTile({
+  icon: Icon,
+  label,
+  desc,
+  badge,
+  onClick,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  desc: string;
+  badge?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className="relative flex items-center gap-3 rounded-xl px-3 py-3 text-left bg-[var(--eye-bg-primary)] border border-[var(--eye-border)] hover:bg-[var(--eye-bg-secondary)] hover:border-[var(--eye-accent-soft)]/30 active:scale-[0.97] transition-all duration-150 group"
+    >
+      <div className="size-9 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0 group-hover:bg-primary/15 transition-colors">
+        <Icon className="w-[18px] h-[18px]" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-[var(--eye-text-primary)] text-sm font-medium leading-tight truncate">
+          {label}
+        </p>
+        <p className="text-[var(--eye-text-secondary)] text-[11px] mt-0.5 leading-tight truncate">
+          {desc}
+        </p>
+      </div>
+      {badge && (
+        <span className="absolute -top-1.5 -right-1.5 rounded-full bg-primary text-white text-[9px] px-1.5 py-0.5 font-semibold tracking-wide shadow-sm">
+          {badge}
+        </span>
+      )}
+    </button>
+  );
+}
 
