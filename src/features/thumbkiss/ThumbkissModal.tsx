@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+﻿import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { Heart, X, Loader2, Check, UserCheck } from 'lucide-react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiGet, apiPost } from '@/shared/utils/apiClient';
@@ -263,7 +263,7 @@ export const ThumbkissModal: React.FC<ThumbkissModalProps> = ({ isOpen, onClose 
           )}
 
           {phase === 'completed' && (
-            <div className="flex items-center justify-center w-32 h-32 rounded-full bg-gradient-to-br from-primary to-pink-400 animate-bounce shadow-[0_0_60px_rgba(255,105,140,0.7)]">
+            <div className="flex items-center justify-center w-32 h-32 rounded-full bg-primary animate-bounce shadow-lg">
               <Heart className="w-16 h-16 text-white" fill="currentColor" />
             </div>
           )}

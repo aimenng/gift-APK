@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+﻿import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -454,7 +454,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack, onAuthenticated }) =
         </div>
 
         <div className="flex-1 flex flex-col items-center justify-center pb-20">
-          <div className="size-24 rounded-full bg-gradient-to-br from-primary/20 to-sage/10 flex items-center justify-center mb-6">
+          <div className="size-24 rounded-full bg-primary/10 flex items-center justify-center mb-6">
             <Shield className="w-12 h-12 text-primary" />
           </div>
 

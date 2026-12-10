@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+﻿import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Bell, BellOff, Heart, Loader2, X } from 'lucide-react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useToast } from '@/shared/ui/Toast';
@@ -181,7 +181,7 @@ export const PushNudgeModal: React.FC<PushNudgeModalProps> = ({ isOpen, onClose 
           <button
             onClick={() => void handleNudge()}
             disabled={!canNudge}
-            className="flex items-center justify-center w-28 h-28 rounded-full bg-gradient-to-br from-pink-500 to-rose-500 text-white shadow-lg active:scale-95 transition-all disabled:opacity-40 disabled:active:scale-100"
+            className="flex items-center justify-center w-28 h-28 rounded-full bg-primary text-white shadow-lg active:scale-95 transition-all disabled:opacity-40 disabled:active:scale-100"
             aria-label="戳一下对方"
           >
             {nudging ? <Loader2 className="w-9 h-9 animate-spin" /> : <Heart className="w-12 h-12" />}

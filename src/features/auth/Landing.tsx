@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Heart } from 'lucide-react';
 import { IMAGES } from '@/shared/constants';
 import { LoveTimer } from '@/shared/ui/LoveTimer';
@@ -162,13 +162,13 @@ export const LandingPage: React.FC<LandingProps> = ({ onEnter }) => {
           onClick={handleEnter}
           disabled={!authReady}
           aria-busy={!authReady}
-          className="group relative w-full max-w-[280px] bg-gradient-to-r from-primary to-[#9aad67] text-white h-[56px] rounded-full text-[17px] font-semibold tracking-wide shadow-glow hover:shadow-lg hover:from-[#7a8a4b] hover:to-[#8a9a5b] active:from-[#5c6b38] active:to-[#6a7a42] active:scale-[0.95] active:shadow-inner transition-all duration-200 flex items-center justify-center gap-2 overflow-hidden disabled:opacity-70"
+          className="group relative w-full max-w-[280px] bg-primary text-white h-[56px] rounded-full text-[17px] font-semibold tracking-wide shadow-lg hover:bg-[#7a8a4b] active:bg-[#5c6b38] active:scale-[0.97] transition-all duration-200 flex items-center justify-center gap-2 overflow-hidden disabled:opacity-70"
         >
-          <div className="absolute inset-0 animate-shimmer opacity-30 group-hover:opacity-50 transition-opacity" />
-          <span className="relative z-10">
-            {!authReady ? '正在进入…' : currentUser ? '进入我们的世界' : '开始记录爱'}
-          </span>
-          <Heart className="w-4 h-4 relative z-10 fill-current opacity-80 group-hover:scale-110 transition-transform" />
+
+           <span className="relative z-10">
+             {!authReady ? '正在进入…' : currentUser ? '进入我们的世界' : '开始记录爱'}
+           </span>
+           <Heart className="w-4 h-4 relative z-10 fill-current opacity-80" />
         </button>
       </div>
     </div>

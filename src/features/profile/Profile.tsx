@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import {
   Bell,
   BellRing,
@@ -685,7 +685,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
             {/* Header */}
             <div className="flex flex-col items-center mb-5">
-              <div className="size-14 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-500 text-white flex items-center justify-center shadow-lg mb-3">
+              <div className="size-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-3">
                 <MessageSquare className="w-7 h-7" />
               </div>
               <h3 className="text-lg font-bold text-[var(--eye-text-primary)]">帮助与反馈</h3>
@@ -694,7 +694,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
             {/* Email display */}
             <div className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)] mb-4">
-              <div className="size-9 rounded-xl bg-gradient-to-br from-blue-400 to-cyan-400 text-white flex items-center justify-center shrink-0">
+              <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
                 <Mail className="w-4 h-4" />
               </div>
               <div className="min-w-0 flex-1">
@@ -728,7 +728,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             {/* Send button */}
             <button
               onClick={handleSendFeedback}
-              className="w-full mt-4 h-11 rounded-xl bg-gradient-to-r from-violet-500 to-purple-500 text-white font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-all hover:opacity-90 shadow-md"
+              className="w-full mt-4 h-11 rounded-xl bg-primary text-white font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-all hover:bg-[#7a8a4b] shadow-lg"
             >
               <Send className="w-4 h-4" />
               发送反馈邮件
