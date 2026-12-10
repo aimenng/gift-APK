@@ -2112,7 +2112,39 @@ button:active, [role="button"]:active {
   }
 }
 
-/* ========================================
+/* ═══════════════════════════════════════════
+   Pixel & Cartoon Avatar Stage Refinement
+   ═══════════════════════════════════════════ */
+
+.pixel-avatar-stage {
+  border-radius: 28px !important;
+  box-shadow:
+    0 0 0 0.5px rgba(0,0,0,0.04),
+    0 8px 32px rgba(0,0,0,0.06) !important;
+}
+
+.pixel-avatar-slide {
+  border-radius: 28px !important;
+}
+
+.pixel-avatar-nav-btn {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 50% !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  background: rgba(255,255,255,0.85) !important;
+  border: 0.5px solid rgba(0,0,0,0.06) !important;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.06) !important;
+  transition: all 0.2s ease;
+}
+
+.pixel-avatar-nav-btn:active {
+  transform: scale(0.92);
+  opacity: 0.8;
+}
+
+/* ═══════════════════════════════════════════
    Focus Timer Scene
    ======================================== */
 .focus-timer-surface {
@@ -2347,6 +2379,175 @@ button:active, [role="button"]:active {
     opacity: 0;
     transform: translateY(210px) rotate(26deg);
   }
+}
+
+/* ═══════════════════════════════════════════
+   Apple-style Loading Animation
+   ═══════════════════════════════════════════ */
+
+.apple-spinner-wrap {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.apple-spinner-glow {
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--eye-accent-soft, rgba(138,154,91,0.15)) 0%, transparent 70%);
+  animation: apple-glow-breathe 2.5s ease-in-out infinite;
+}
+
+.apple-spinner-ring {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  border-top-color: var(--eye-accent, #8a9a5b);
+  border-right-color: var(--eye-accent, #8a9a5b);
+  animation: apple-spin 0.9s cubic-bezier(0.5, 0.15, 0.5, 0.85) infinite;
+}
+
+.apple-spinner-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--eye-accent, #8a9a5b);
+  animation: apple-dot-pulse 2s ease-in-out infinite;
+}
+
+.apple-loading-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding: 40px 48px;
+  border-radius: 28px;
+  background: var(--eye-surface-elevated, rgba(255,255,255,0.95));
+  backdrop-filter: blur(30px);
+  -webkit-backdrop-filter: blur(30px);
+  box-shadow:
+    0 0 0 0.5px rgba(0,0,0,0.04),
+    0 8px 40px rgba(0,0,0,0.06),
+    0 2px 8px rgba(0,0,0,0.04);
+}
+
+.apple-loading-text {
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--eye-text-secondary, rgba(60,60,67,0.6));
+}
+
+@keyframes apple-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes apple-glow-breathe {
+  0%, 100% { opacity: 0.6; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+@keyframes apple-dot-pulse {
+  0%, 100% { opacity: 0.4; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+/* ═══════════════════════════════════════════
+   Apple-style Global UI Refinement
+   ═══════════════════════════════════════════ */
+
+/* Larger border radius for cards */
+.bg-eye-bg-secondary {
+  border-radius: 20px !important;
+}
+
+/* Frosted glass on secondary surfaces */
+.bg-eye-bg-secondary\/80 {
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+}
+
+/* Bottom nav frosted glass upgrade */
+nav.bg-eye-bg-secondary\/80 {
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-top: 0.5px solid var(--eye-border, rgba(0,0,0,0.08)) !important;
+}
+
+/* Feature tile apple style */
+.feature-tile {
+  border-radius: 18px;
+  transition: all 0.25s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+.feature-tile:hover {
+  background: var(--eye-accent-soft, rgba(138,154,91,0.06));
+}
+.feature-tile:active {
+  transform: scale(0.97);
+  opacity: 0.85;
+}
+
+/* Settings card apple style */
+.settings-card {
+  border-radius: 18px;
+  transition: all 0.25s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+.settings-card:hover {
+  background: var(--eye-accent-soft, rgba(138,154,91,0.06));
+}
+.settings-card:active {
+  transform: scale(0.97);
+  opacity: 0.85;
+}
+
+/* Smooth page transitions */
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-enter {
+  animation: page-enter 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+
+/* Apple-style button press */
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Rounded modal/panel */
+.rounded-2xl {
+  border-radius: 20px !important;
+}
+
+.rounded-3xl {
+  border-radius: 24px !important;
+}
+
+/* Apple-style shadow refinement */
+.shadow-sm {
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04), 0 0 0 0.5px rgba(0,0,0,0.02) !important;
+}
+
+/* Smooth transitions for interactive elements */
+a, button, [role="button"] {
+  transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
+}
+
+a:active, button:active, [role="button"]:active {
+  opacity: 0.7;
 }
 
 @media (prefers-reduced-motion: reduce) {

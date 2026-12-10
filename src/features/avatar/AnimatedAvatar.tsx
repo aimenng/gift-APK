@@ -611,10 +611,10 @@ export const CartoonAvatarSVG: React.FC<{
           y="16"
           width="164"
           height="278"
-          rx="26"
+          rx="30"
           fill={`url(#${stageGradientId})`}
-          stroke="rgba(255,255,255,0.7)"
-          strokeWidth="1.1"
+          stroke="rgba(255,255,255,0.75)"
+          strokeWidth="1.2"
         />
         <ellipse cx="100" cy="132" rx="72" ry="98" fill={`url(#${stageHaloId})`} />
         <line x1="36" y1="286" x2="164" y2="286" stroke={`url(#${stageFloorId})`} strokeWidth="1.8" />
@@ -684,7 +684,8 @@ export const AnimatedAvatarShowcase: React.FC<AnimatedAvatarShowcaseProps> = ({ 
       onClick={onClose}
     >
       <div
-        className="relative bg-[var(--eye-bg-primary)] rounded-3xl p-6 pb-8 shadow-2xl max-w-sm w-full mx-4 animate-slide-up"
+        className="relative rounded-[28px] p-6 pb-8 shadow-[0_8px_40px_rgba(0,0,0,0.16)] max-w-sm w-full mx-4 animate-slide-up"
+        style={{ background: 'var(--eye-bg-primary)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -709,10 +710,10 @@ export const AnimatedAvatarShowcase: React.FC<AnimatedAvatarShowcaseProps> = ({ 
               type="button"
               aria-label={av.name}
               onClick={() => setActiveIndex(i)}
-              className={`w-2 h-2 rounded-full transition-all ${
+              className={`h-2 rounded-full transition-all duration-300 ${
                 i === activeIndex
-                  ? 'bg-[var(--eye-text-primary)] scale-125'
-                  : 'bg-eye-text-secondary/30'
+                  ? 'bg-primary w-6'
+                  : 'bg-eye-text-secondary/25 w-2'
               }`}
             />
           ))}
@@ -758,7 +759,7 @@ export const AnimatedAvatarShowcase: React.FC<AnimatedAvatarShowcaseProps> = ({ 
           {activeAvatar.tags.map((tag) => (
             <span
               key={tag}
-              className="px-2.5 py-1 bg-white/70 dark:bg-white/10 text-[var(--eye-text-primary)] text-xs rounded-full font-medium"
+              className="px-2.5 py-1 bg-primary/10 text-primary text-xs rounded-full font-medium"
             >
               {tag}
             </span>
@@ -767,7 +768,7 @@ export const AnimatedAvatarShowcase: React.FC<AnimatedAvatarShowcaseProps> = ({ 
 
         <button
           onClick={handleDownload}
-          className={`w-full mt-5 h-11 rounded-xl bg-gradient-to-r ${activeAvatar.accent} text-white font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-all hover:opacity-90 shadow-md`}
+          className="w-full mt-5 h-11 rounded-xl bg-primary text-white font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-all hover:opacity-90 shadow-md"
         >
           <Download className="w-4 h-4" />
           下载卡通头像
