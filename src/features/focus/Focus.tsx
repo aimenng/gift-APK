@@ -611,7 +611,7 @@ export const FocusPage: React.FC = () => {
 
             <button
               onClick={() => void toggleTimer()}
-              className={`flex items-center justify-center gap-2 px-8 h-14 rounded-full ${colorTheme.bg} text-white font-bold text-lg shadow-lg hover:scale-105 active:scale-95 transition-all ${
+              className={`flex items-center justify-center gap-2 px-8 h-14 rounded-full ${colorTheme.bg} text-white font-bold text-lg shadow-lg active:scale-95 transition-all ${
                 isSciTheme ? colorTheme.glow : ''
               }`}
             >

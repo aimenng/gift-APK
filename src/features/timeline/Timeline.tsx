@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowUpDown,
@@ -643,7 +643,7 @@ export const TimelinePage: React.FC = () => {
           </div>
           <div className="h-1.5 w-full rounded-full bg-sage-light/30 overflow-hidden">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-primary/70 to-primary transition-all duration-300 ease-out"
+              className="h-full rounded-full bg-primary transition-all duration-300 ease-out"
               style={{ width: `${Math.round((batchProgress.current / batchProgress.total) * 100)}%` }}
             />
           </div>
@@ -725,7 +725,7 @@ export const TimelinePage: React.FC = () => {
 
         {sortedMemories.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 px-6 animate-fade-in text-center">
-            <div className="w-24 h-24 rounded-full bg-gradient-to-br from-primary/10 to-sage/10 flex items-center justify-center mb-5">
+            <div className="w-24 h-24 rounded-full bg-primary/10 flex items-center justify-center mb-5">
               <Heart className="w-10 h-10 text-primary/40" />
             </div>
             <h3 className="text-text-main dark:text-white text-xl font-bold mb-2">{'\u8fd8\u6ca1\u6709\u56de\u5fc6'}</h3>
@@ -1070,7 +1070,7 @@ export const TimelinePage: React.FC = () => {
               </div>
               <div className="h-1.5 w-full rounded-full bg-sage-light/30 overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-primary/70 to-primary transition-all duration-300"
+                  className="h-full rounded-full bg-primary transition-all duration-300"
                   style={{
                     width: `${batchProgress.total > 0 ? Math.round((Math.min(batchProgress.current, batchProgress.total) / batchProgress.total) * 100) : 0}%`,
                   }}

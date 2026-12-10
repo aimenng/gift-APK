@@ -91,8 +91,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           <p className="text-xs mb-2" style={{ color: isSciTheme ? 'rgba(255,255,255,0.5)' : 'var(--eye-text-secondary)' }}>
             科幻霓虹
           </p>
-          <div className="grid grid-cols-4 gap-3">
-            {COLOR_THEMES.slice(5).map((theme) => (
+          <div className="grid grid-cols-3 gap-3">
+            {COLOR_THEMES.slice(5, 8).map((theme) => (
               <button
                 key={theme.id}
                 onClick={() => setColorTheme(theme)}

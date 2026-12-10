@@ -223,7 +223,7 @@ export const AnniversaryPage: React.FC = () => {
 
         {sortedEvents.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 px-6 animate-fade-in">
-            <div className="w-24 h-24 rounded-full bg-gradient-to-br from-primary/10 to-sage/5 flex items-center justify-center mb-5 animate-float">
+            <div className="w-24 h-24 rounded-full bg-primary/10 flex items-center justify-center mb-5">
               <Calendar className="w-12 h-12 text-primary/40" />
             </div>
             <h3 className="text-text-main dark:text-white text-xl font-bold mb-2">还没有纪念日</h3>
@@ -299,7 +299,7 @@ export const AnniversaryPage: React.FC = () => {
                         {nextDays === 0 ? (
                           /* === 今天 === */
                           <div className="flex flex-col">
-                            <span className="text-2xl font-bold gradient-text">🎉 就是今天！</span>
+                            <span className="text-2xl font-bold text-primary">🎉 就是今天！</span>
                             <span className="text-xs text-sage mt-0.5 animate-pulse">此刻值得纪念 ✨</span>
                             {isOriginalPast && (
                               <span className="text-[11px] text-sage/60 mt-1">距离原日期已 {originalAbsDays} 天</span>
@@ -318,7 +318,7 @@ export const AnniversaryPage: React.FC = () => {
                                     </span>
                                     <p className="text-[12px] text-sage/80 dark:text-gray-300 font-semibold">已过</p>
                                     <p className="relative mt-1 flex items-end gap-1.5 leading-none">
-                                      <span className="text-[30px] sm:text-[34px] font-bold gradient-text tabular-nums">{originalAbsDays}</span>
+                                      <span className="text-[30px] sm:text-[34px] font-bold text-primary tabular-nums">{originalAbsDays}</span>
                                       <span className="text-sm font-semibold text-sage dark:text-gray-300 pb-0.5">天</span>
                                     </p>
                                   </div>
@@ -375,7 +375,7 @@ export const AnniversaryPage: React.FC = () => {
                         </div>
                         <div className="h-2.5 w-full rounded-full bg-sage-light/30 dark:bg-white/10 overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-gradient-to-r from-primary/70 via-primary to-[#9aad67] transition-all duration-700 ease-out"
+                            className="h-full rounded-full bg-primary transition-all duration-700 ease-out"
                             style={{ width: `${progress}%` }}
                           />
                         </div>
@@ -431,11 +431,10 @@ export const AnniversaryPage: React.FC = () => {
             resetForm();
             setIsModalOpen(true);
           }}
-          className="group relative flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-sage to-primary hover:from-[#4a5236] hover:to-[#7a8a4b] active:from-[#3a4228] active:to-[#5c6b38] active:scale-[0.93] text-white shadow-[0_8px_30px_rgb(127,137,97,0.35)] px-5 h-14 transition-all duration-200 hover:shadow-glow overflow-hidden"
+          className="group relative flex items-center justify-center gap-2 rounded-2xl bg-primary hover:bg-[#7a8a4b] active:bg-[#5c6b38] active:scale-[0.93] text-white shadow-lg px-5 h-14 transition-all duration-200 overflow-hidden"
         >
-          <div className="absolute inset-0 animate-shimmer opacity-20"></div>
-          <Plus className="w-6 h-6 relative z-10" />
-          <span className="text-base font-bold tracking-wide relative z-10">添加纪念日</span>
+          <Plus className="w-6 h-6" />
+          <span className="text-base font-bold tracking-wide">添加纪念日</span>
         </button>
       </div>
 
