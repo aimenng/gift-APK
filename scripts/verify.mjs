@@ -11,6 +11,7 @@ const steps = [
   ['Backend identifiers', npm, 'run', 'check:undefined'],
   ['Existing unit, HTTP integration and PostgreSQL assertions', npm, 'test'],
   ['Session, feature UI and atomic migration behavior regressions', npm, 'run', 'test:engineering'],
+  ['Full-site QA regressions (events / memories / period / settings)', npm, 'run', 'test:qa'],
   ['Static API path/method alignment (not behavior coverage)', npm, 'run', 'check:api'],
   ['Dead code checks', npm, 'run', 'check:dead'],
   ['Text encoding', npm, 'run', 'check:text-encoding'],

@@ -93,7 +93,14 @@ export const normalizeMemoryRotation = (rotation) => {
 };
 
 export const normalizeRequiredText = (value, fieldName, maxLength) => {
-  const normalized = String(value || '').trim();
+  if (value === undefined || value === null) {
+    throw buildHttpError(400, `${fieldName} 为必填项`);
+  }
+  // 数字/对象/数组一律拒掉：String({a:1}) 会变成 "[object Object]" 落库。
+  if (typeof value !== 'string') {
+    throw buildHttpError(400, `${fieldName} 必须是字符串`);
+  }
+  const normalized = value.trim();
   if (!normalized) {
     throw buildHttpError(400, `${fieldName} 为必填项`);
   }
@@ -104,7 +111,11 @@ export const normalizeRequiredText = (value, fieldName, maxLength) => {
 };
 
 export const normalizeOptionalText = (value, fieldName, maxLength) => {
-  const normalized = String(value || '').trim();
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'string') {
+    throw buildHttpError(400, `${fieldName} 必须是字符串`);
+  }
+  const normalized = value.trim();
   if (!normalized) return '';
   if (normalized.length > maxLength) {
     throw buildHttpError(400, `${fieldName} 长度不能超过 ${maxLength} 个字符`);

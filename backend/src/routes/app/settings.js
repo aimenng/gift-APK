@@ -18,7 +18,6 @@ import { supabase } from '../../supabaseClient.js';
 import {
   addHoursIso,
   addNotification,
-  assertDateString,
   assertInviteCode,
   buildHttpError,
   ensureUserSettings,
@@ -50,7 +49,10 @@ router.patch(
     if (!togetherDate) {
       throw buildHttpError(400, 'togetherDate 必填');
     }
-    assertDateString(togetherDate, 'togetherDate');
+    const normalizedTogetherDate = parseStrictDateOnlyString(togetherDate);
+    if (!normalizedTogetherDate) {
+      throw buildHttpError(400, 'togetherDate 必须是 YYYY-MM-DD 格式的真实日期');
+    }
 
     const user = await getUserById(req.userId);
     if (!user) throw buildHttpError(404, '用户不存在');
@@ -59,7 +61,7 @@ router.patch(
     const targetUserIds = isConnected ? [req.userId, user.partner_id] : [req.userId];
     const upsertRows = targetUserIds.map((userId) => ({
       user_id: userId,
-      together_date: togetherDate,
+      together_date: normalizedTogetherDate,
       is_connected: isConnected,
       updated_at: nowIso(),
     }));
@@ -73,7 +75,7 @@ router.patch(
     const selfSettings =
       (settingsRows || []).find((row) => row.user_id === req.userId) || {
         user_id: req.userId,
-        together_date: togetherDate,
+        together_date: normalizedTogetherDate,
         is_connected: isConnected,
       };
 

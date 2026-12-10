@@ -18,7 +18,6 @@ import { supabase } from '../../supabaseClient.js';
 import {
   addHoursIso,
   addNotification,
-  assertDateString,
   assertInviteCode,
   buildHttpError,
   ensureUserSettings,

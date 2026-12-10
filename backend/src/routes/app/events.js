@@ -18,7 +18,6 @@ import { supabase } from '../../supabaseClient.js';
 import {
   addHoursIso,
   addNotification,
-  assertDateString,
   assertInviteCode,
   buildHttpError,
   ensureUserSettings,
@@ -68,10 +67,13 @@ router.post(
     }
 
     const normalizedTitle = normalizeRequiredText(title, 'title', EVENT_TITLE_MAX_LENGTH);
-    const normalizedDate = normalizeDateOnlyString(date);
+    // events.date 是 text 列，数据库不会替我们拦下 "2026-02-30"；写进去前端就会算出 NaN 天。
+    const normalizedDate = parseStrictDateOnlyString(date);
+    if (!normalizedDate) {
+      throw buildHttpError(400, 'date 必须是 YYYY-MM-DD 格式的真实日期');
+    }
     const normalizedType = normalizeRequiredText(type, 'type', EVENT_TYPE_MAX_LENGTH);
     const normalizedSubtitle = normalizeOptionalText(subtitle, 'subtitle', EVENT_SUBTITLE_MAX_LENGTH);
-    assertDateString(normalizedDate, 'date');
     const normalizedImage = normalizeEventImage(image);
 
     pruneRecentEventCreateMap();
@@ -125,18 +127,20 @@ router.patch(
   withAsync(async (req, res) => {
     const payload = {};
     const { title, subtitle, date, type, image } = req.body || {};
-    if (typeof title === 'string') {
+    if (title !== undefined) {
       payload.title = normalizeRequiredText(title, 'title', EVENT_TITLE_MAX_LENGTH);
     }
-    if (typeof subtitle === 'string') {
+    if (subtitle !== undefined) {
       payload.subtitle = normalizeOptionalText(subtitle, 'subtitle', EVENT_SUBTITLE_MAX_LENGTH);
     }
-    if (typeof date === 'string') {
-      const normalizedDate = normalizeDateOnlyString(date);
-      assertDateString(normalizedDate, 'date');
+    if (date !== undefined) {
+      const normalizedDate = parseStrictDateOnlyString(date);
+      if (!normalizedDate) {
+        throw buildHttpError(400, 'date 必须是 YYYY-MM-DD 格式的真实日期');
+      }
       payload.date = normalizedDate;
     }
-    if (typeof type === 'string') {
+    if (type !== undefined) {
       payload.type = normalizeRequiredText(type, 'type', EVENT_TYPE_MAX_LENGTH);
     }
     if (image !== undefined) {

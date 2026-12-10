@@ -106,3 +106,33 @@ PR #11 的 Codex 评审线程共提出三条 P2，全部以"先红后绿"方式�
 | 3 | `src/features/focus/focusTimerStateCache.ts:73` | 同款：用户启动/修改计时器作废读请求后 AbortError 被当加载失败 → Focus.tsx 把刚启动的计时器重置回默认 | 同款 `.catch` 补丁：`cacheUserId === userId && cachedState` 时返回刚更新的计时器状态 | session 回归新增"timer read superseded by an optimistic update keeps the started timer"（16 项 session 回归） |
 
 修复后 `npm run verify` 十步全绿（`VERIFICATION_COMPLETE steps=10 failed=0`）；commit 已推送 `refactor/engineering-foundation`，CI 与 AI Code Review 均 success。PR #11 合并仍待用户确认（required_conversation_resolution）。
+
+## 2026-12-11 全站逻辑 QA：13 领域逐条测试与七项缺陷修复
+
+用户要求「像测试员一样对每一处做相关测试，然后才能发布上线」。按领域逐条写黑盒 HTTP 回归（真 Express 应用 + 内存 PostgREST mock + 真实 JWT），先跑红再修绿。
+
+**新增三套 QA 回归**
+
+| 套件 | 覆盖 | 结果 |
+| --- | --- | --- |
+| `scripts/test-qa-events.mjs` | 纪念日：创建/编辑/删除、日期合法性、文本边界、图片白名单、幂等去重、权限边界 | 32 项通过 |
+| `scripts/test-qa-memories.mjs` | 回忆（添加照片）：单张/批量、日期、图片安全、幂等、权限、编辑、删除 | 53 项通过 |
+| `scripts/test-qa-period-settings.mjs` | 经期与设置：写入/清空/查询过滤、性别边界、在一起日期严格校验 | 30 项通过 |
+
+已接入 `package.json` 的 `test:qa`，并作为 `scripts/verify.mjs` 的第 11 步；最终 `VERIFICATION_COMPLETE steps=11 failed=0`。
+
+**发现并修复的缺陷**
+
+| # | 位置 | 问题 | 修复 |
+| --- | --- | --- | --- |
+| 1 | `backend/src/routes/app/events.js` POST/PATCH | `date` 只做正则校验，`2026-02-30` / `2026-13-01` / `2026-01-32` 全部 201 落库（`events.date` 是 text 列，前端算出 NaN 天） | 改用 `parseStrictDateOnlyString`，不存在即 400 |
+| 2 | `backend/src/services/appServices.js` | `normalizeRequiredText` / `normalizeOptionalText` 用 `String()` 兜底，数字/对象会被存成 `"12345"` / `"[object Object]"` | 加类型守卫：非字符串一律 400 |
+| 3 | `backend/src/routes/app/events.js` PATCH | 字段判断用 `typeof x === 'string'`，显式传错类型被静默忽略 | 改为 `x !== undefined`，错类型直接 400 |
+| 4 | `backend/src/imageStorage.js` | 非 data URL 图片完全不校验（任意外链可写进回忆并渲染）；`DATA_URL_RE` 接受任意 `image/*`，`image/svg+xml` 会以原样 content-type 进图片桶（公共桶即存储型 XSS） | 新增 `ALLOWED_INLINE_IMAGE_MIMES` 白名单、`EXTERNAL_IMAGE_MAX_LENGTH=2048` 与 `/api/images/`、`/api/avatars/`、`https://` 前缀白名单；`persistMemoryImageDetailed` 加同款纵深防御 |
+| 5 | `backend/src/routes/app/memories.js` POST/batch/PATCH | 三处同样只做正则日期校验 | 全部改 `parseStrictDateOnlyString` |
+| 6 | `backend/src/routes/app/period.js` / `settings.js` | 经期写入、查询 `start`/`end`、在一起日期同样接受不存在的日期 | 改 `parseStrictDateOnlyString` / `parseOptionalStrictDate` |
+| 7 | `backend/src/routes/app/memories.js` POST `/memories/batch` | 无幂等保护：前端在 413 时拆半重试，双击或弱网重试会落两套重复回忆 | 新增 `MEMORY_BATCH_DEDUP_TTL_MS=60_000` 的 `memoryBatchInFlight` / `memoryBatchRecent` + `buildMemoryBatchDedupKey`（userId + 每项 title/date/rotation/image 的 sha256），命中返回 200 `deduped: true` |
+
+配套：`src/features/anniversary/Anniversary.tsx` 移除 `.slice(0, 8)`（13 个中文类型全部可选）、提交静默 return 改为 toast 提示；八个路由文件删除已无使用的 `assertDateString` 导入。
+
+**确认无缺陷的领域**：mood、wishes、diary（三者均为共享 Zod 契约，`z.iso.date` 严格日期）、focus（timer-state 全字段校验 + `complete_focus_session` RPC 事务）、state（只读聚合）、bindings（RPC 薄适配层，actor 取自认证）。

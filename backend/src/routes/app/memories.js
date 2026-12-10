@@ -18,7 +18,6 @@ import { supabase } from '../../supabaseClient.js';
 import {
   addHoursIso,
   addNotification,
-  assertDateString,
   assertInviteCode,
   buildHttpError,
   ensureUserSettings,
@@ -40,6 +39,36 @@ import * as __services from '../../services/appServices.js';
 const { RANDOM_ROTATIONS, MEMORY_TITLE_MAX_LENGTH, EVENT_TITLE_MAX_LENGTH, EVENT_SUBTITLE_MAX_LENGTH, EVENT_TYPE_MAX_LENGTH, MEMORY_CREATE_DEDUP_TTL_MS, EVENT_CREATE_DEDUP_TTL_MS, memoryCreateInFlight, memoryCreateRecent, eventCreateInFlight, eventCreateRecent, fireAndForget, isPendingBindingConflict, isLikelySupabaseNetworkError, pickRandomRotation, normalizeMemoryRotation, normalizeRequiredText, normalizeOptionalText, normalizeDateOnlyString, parseStrictDateOnlyString, parseOptionalStrictDate, buildMemoryCreateDedupKey, pruneRecentMemoryCreateMap, buildEventCreateDedupKey, pruneRecentEventCreateMap, computeYearStats, mapWithConcurrency, parsePaginationQuery, buildPaginationMeta, buildPaginationMetaWithoutCount, buildSharedUserIds, loadUserMapByIds, loadMemoriesByUsers, loadYearStatsByUsers, loadEventsByUsers, PERIOD_FLOW_LEVELS, PERIOD_MOOD_CANONICAL, FOCUS_TIMER_MODES, FOCUS_TIMER_DEFAULT_INITIAL_SECONDS, FOCUS_TIMER_MIN_INITIAL_SECONDS, FOCUS_TIMER_MAX_INITIAL_SECONDS, FOCUS_TIMER_MAX_CURRENT_SECONDS, clampNonNegativeInt, toDateOnly, normalizePeriodMood, mapFocusStats, mapFocusTimerState, computeFocusTimerCurrentSeconds, ensureFocusStatsRow, ensureFocusTimerStateRow, mapPeriodAuthor, mapPeriodEntry, cleanupUploadedImages, mapMemoryForResponse, mapMemoriesForResponse, createBindingRequest, loadLatestPendingByRequester, loadLatestPendingByTarget, expireStalePendingBindingsForPair, getConnectPendingState, expirePendingBindingsForRequester, expirePendingBindingsForTarget, applyBindingAcceptance, loadFuzzyHealthFlags, DIARY_CONTENT_MAX_LENGTH, mapDiaryEntry, WISH_TITLE_MAX_LENGTH, WISH_LINK_MAX_LENGTH, mapWish, VALID_MOODS, MOOD_NOTE_MAX_LENGTH, mapDailyMood, THUMBKISS_WINDOW_SECONDS, mapThumbkissSession, unsubscribeHandler } = __services;
 
 const router = Router();
+
+// 批量上传原先没有幂等保护：前端在 413 时会把一批拆成两半重试，网络抖动下用户
+// 连点两次「上传」就会得到两套重复回忆。单张上传有 memoryCreateInFlight/memoryCreateRecent，
+// 批量这里按 userId + 内容指纹去重。
+const MEMORY_BATCH_DEDUP_TTL_MS = 60_000;
+const memoryBatchInFlight = new Map();
+const memoryBatchRecent = new Map();
+
+const pruneRecentMemoryBatchMap = () => {
+  const now = Date.now();
+  for (const [key, entry] of memoryBatchRecent) {
+    if (now - entry.at > MEMORY_BATCH_DEDUP_TTL_MS) memoryBatchRecent.delete(key);
+  }
+};
+
+const buildMemoryBatchDedupKey = (userId, items) => {
+  const hash = crypto.createHash('sha256');
+  hash.update(String(userId));
+  for (const item of items) {
+    hash.update('\u0000');
+    hash.update(String(item?.title ?? ''));
+    hash.update('\u0001');
+    hash.update(String(item?.date ?? ''));
+    hash.update('\u0001');
+    hash.update(String(item?.rotation ?? ''));
+    hash.update('\u0001');
+    hash.update(String(item?.image ?? ''));
+  }
+  return hash.digest('hex');
+};
 
 router.get(
   '/memories',
@@ -85,8 +114,11 @@ router.post(
     }
 
     const normalizedTitle = normalizeRequiredText(title, 'title', MEMORY_TITLE_MAX_LENGTH);
-    const normalizedDate = normalizeDateOnlyString(date);
-    assertDateString(normalizedDate, 'date');
+    // memories.date 也是 text 列，数据库不会拦 "2026-02-30"；写进去前端就算出 NaN 天。
+    const normalizedDate = parseStrictDateOnlyString(date);
+    if (!normalizedDate) {
+      throw buildHttpError(400, 'date 必须是 YYYY-MM-DD 格式的真实日期');
+    }
     const normalizedRotation = normalizeMemoryRotation(rotation);
 
     validateMemoryImageInput(image);
@@ -158,6 +190,19 @@ router.post(
       throw buildHttpError(400, '单次最多上传 30 张图片');
     }
 
+    pruneRecentMemoryBatchMap();
+    const dedupKey = buildMemoryBatchDedupKey(req.userId, items);
+    const recentBatch = memoryBatchRecent.get(dedupKey);
+    if (recentBatch && Date.now() - recentBatch.at <= MEMORY_BATCH_DEDUP_TTL_MS) {
+      return res.status(200).json({ memories: recentBatch.memories, deduped: true });
+    }
+    const inFlightBatch = memoryBatchInFlight.get(dedupKey);
+    if (inFlightBatch) {
+      const inFlightMemories = await inFlightBatch;
+      return res.status(200).json({ memories: inFlightMemories, deduped: true });
+    }
+
+    const createBatchTask = (async () => {
     const uploadedStorageKeys = [];
     let rows = [];
 
@@ -165,13 +210,15 @@ router.post(
       // Keep concurrency conservative to reduce Supabase storage timeout probability on mobile networks.
       rows = await mapWithConcurrency(items, 2, async (item, index) => {
         const title = normalizeRequiredText(item?.title, 'title', MEMORY_TITLE_MAX_LENGTH);
-        const date = normalizeDateOnlyString(item?.date);
-        const image = String(item?.image || '');
+        const date = parseStrictDateOnlyString(item?.date);
+        const image = item?.image;
         const rotation = normalizeMemoryRotation(item?.rotation);
-        if (!title || !date || !image) {
+        if (!date) {
+          throw buildHttpError(400, `第 ${index + 1} 项 date 必须是 YYYY-MM-DD 格式的真实日期`);
+        }
+        if (!title || !image) {
           throw buildHttpError(400, `第 ${index + 1} 项缺少 title/date/image`);
         }
-        assertDateString(date, 'date');
 
         validateMemoryImageInput(image);
 
@@ -205,13 +252,20 @@ router.post(
     try {
       const { data, error } = await supabase.from('memories').insert(rows).select('*');
       if (error) throw error;
-      const mappedMemories = await mapMemoriesForResponse(data || []);
-      return res.status(201).json({
-        memories: mappedMemories,
-      });
+      return await mapMemoriesForResponse(data || []);
     } catch (error) {
       await cleanupUploadedImages(uploadedStorageKeys, 'memory-batch-create-cleanup');
       throw error;
+    }
+    })();
+
+    memoryBatchInFlight.set(dedupKey, createBatchTask);
+    try {
+      const memories = await createBatchTask;
+      memoryBatchRecent.set(dedupKey, { at: Date.now(), memories });
+      return res.status(201).json({ memories });
+    } finally {
+      memoryBatchInFlight.delete(dedupKey);
     }
   })
 );
@@ -232,16 +286,18 @@ router.patch(
     if (existingError) throw existingError;
     if (!existingMemory) throw buildHttpError(404, '回忆不存在');
 
-    if (typeof title === 'string') {
+    if (title !== undefined) {
       payload.title = normalizeRequiredText(title, 'title', MEMORY_TITLE_MAX_LENGTH);
     }
-    if (typeof date === 'string') {
-      const normalizedDate = normalizeDateOnlyString(date);
-      assertDateString(normalizedDate, 'date');
+    if (date !== undefined) {
+      const normalizedDate = parseStrictDateOnlyString(date);
+      if (!normalizedDate) {
+        throw buildHttpError(400, 'date 必须是 YYYY-MM-DD 格式的真实日期');
+      }
       payload.date = normalizedDate;
     }
     let uploadedStorageKey = null;
-    if (typeof image === 'string') {
+    if (image !== undefined) {
       validateMemoryImageInput(image);
       try {
         const persisted = await persistMemoryImageDetailed(image, req.userId);

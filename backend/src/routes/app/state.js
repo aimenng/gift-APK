@@ -1,4 +1,4 @@
-/** state 领域路由（从 appRoutes.js 拆出，逻辑未改） */
+﻿/** state 领域路由（从 appRoutes.js 拆出，逻辑未改） */
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import { requireAuth } from '../../auth.js';
@@ -18,7 +18,6 @@ import { supabase } from '../../supabaseClient.js';
 import {
   addHoursIso,
   addNotification,
-  assertDateString,
   assertInviteCode,
   buildHttpError,
   ensureUserSettings,

@@ -96,6 +96,15 @@ export const AnniversaryPage: React.FC = () => {
       const normalizedType = type.trim();
 
       if (!normalizedTitle || !date || !normalizedType) {
+        // 之前是静默 return：用户清空自定义类型后点保存，界面毫无反应。
+        showToast(
+          !normalizedType
+            ? '请选择或输入事件类型'
+            : !normalizedTitle
+              ? '请填写事件名称'
+              : '请选择日期',
+          'error'
+        );
         return;
       }
 
@@ -352,7 +361,7 @@ export const AnniversaryPage: React.FC = () => {
                                   <span className={`text-[32px] sm:text-[36px] font-bold tabular-nums ${
                                     nextDays <= 7
                                       ? 'text-rose-500 animate-pulse'
-                                      : 'gradient-text'
+                                      : 'text-primary'
                                   }`}>{nextDays}</span>
                                   <span className="text-sm font-semibold text-sage dark:text-gray-300 pb-0.5">
                                     天{nextDays <= 7 ? ' 🔥' : ''}
@@ -444,7 +453,7 @@ export const AnniversaryPage: React.FC = () => {
           <div>
             <label className="block text-sm font-medium text-sage mb-2">选择类型</label>
             <div className="grid grid-cols-4 gap-2">
-              {Object.entries(EVENT_TYPE_CONFIG).filter(([key]) => !['anniversary', 'birthday', 'trip'].includes(key)).slice(0, 8).map(([key, config]) => {
+              {Object.entries(EVENT_TYPE_CONFIG).filter(([key]) => !['anniversary', 'birthday', 'trip'].includes(key)).map(([key, config]) => {
                 const IconComponent = config.icon;
                 return (
                   <button
@@ -468,6 +477,7 @@ export const AnniversaryPage: React.FC = () => {
             <div className="mt-2">
               <input
                 type="text"
+                required
                 value={type}
                 onChange={(e) => setType(e.target.value)}
                 placeholder="或输入自定义类型"

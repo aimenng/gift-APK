@@ -20,6 +20,7 @@
     "check:undefined": "eslint backend/src api",
     "typecheck:contracts": "tsc -p tsconfig.contracts.json",
     "test:engineering": "node scripts/test-engineering-session.mjs && node scripts/test-engineering-diary.mjs && node scripts/test-engineering-bindings.mjs && node scripts/test-engineering-binding-http.mjs && node scripts/test-engineering-wishes.mjs && node scripts/test-engineering-mood.mjs && node scripts/test-engineering-ui.mjs && node scripts/test-engineering-migrations.mjs",
+    "test:qa": "node scripts/test-qa-events.mjs && node scripts/test-qa-memories.mjs && node scripts/test-qa-period-settings.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "verify": "node scripts/verify.mjs",
     "test:unit": "node scripts/test-focus-pending-sessions.mjs && node scripts/test-memory-pagination.mjs && node scripts/test-couple-privacy.mjs && node scripts/test-link-preview.mjs && node scripts/test-avatar-url.mjs",
