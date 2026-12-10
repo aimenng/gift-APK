@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronUp, ChevronDown } from 'lucide-react';
+import { COLOR_THEMES } from '@/features/focus/constants';
 
 interface TimerDisplayProps {
   clockStyle: 'ring' | 'digital' | 'minimal';
@@ -9,140 +9,100 @@ interface TimerDisplayProps {
   initialTime: number;
   isActive: boolean;
   isSciTheme: boolean;
-  colorTheme: any;
+  colorTheme: (typeof COLOR_THEMES)[number];
   cardBg: string;
   borderColor: string;
   textColor: string;
   textSecondary: string;
-  adjustTime: (delta: number) => void;
 }
+
+const RADIUS = 116;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 export const TimerDisplay: React.FC<TimerDisplayProps> = ({
   clockStyle,
   mode,
   formattedTime,
   progress,
-  initialTime,
-  isActive,
-  isSciTheme,
   colorTheme,
-  cardBg,
   borderColor,
   textColor,
   textSecondary,
-  adjustTime,
 }) => {
-  if (clockStyle === 'ring') {
-    return (
-      <div className="relative flex items-center justify-center size-64 mb-6 shrink-0 focus-timer-shell">
-        <div
-          className="absolute inset-0 rounded-full shadow-lg border transition-colors"
-          style={{ backgroundColor: cardBg, borderColor }}
-        />
-
-        <div
-          className={`focus-timer-orbit ${isActive ? 'focus-timer-orbit-active' : ''}`}
-          style={{ borderColor: `${colorTheme.primary}66` }}
-        />
-
-        <svg className="relative w-full h-full -rotate-90 p-4" viewBox="0 0 100 100">
-          <circle
-            style={{ color: borderColor }}
-            cx="50"
-            cy="50"
-            fill="none"
-            r="45"
-            stroke="currentColor"
-            strokeWidth="3"
-          />
-          <circle
-            className={`${colorTheme.ring} ${isActive ? 'focus-timer-progress-active' : 'focus-timer-progress-idle'} ${colorTheme.glow}`}
-            cx="50"
-            cy="50"
-            fill="none"
-            r="45"
-            stroke="currentColor"
-            strokeDasharray="283"
-            strokeDashoffset={283 - progress}
-            strokeLinecap="round"
-            strokeWidth="3"
-          />
-          <circle
-            className={isActive ? 'focus-timer-anchor-active' : ''}
-            fill={colorTheme.primary}
-            cx="50"
-            cy="5"
-            r="4"
-            style={{ transformOrigin: '50px 50px', transform: `rotate(${(progress / 283) * 360}deg)` }}
-          />
-        </svg>
-
-        <div className="absolute flex flex-col items-center justify-center inset-0">
-          <span
-            className={`text-5xl font-light tracking-tighter tabular-nums ${isSciTheme ? colorTheme.glow : ''} ${isActive ? 'focus-time-live' : ''}`}
-            style={{ color: textColor }}
-          >
-            {formattedTime}
-          </span>
-          <span className={`text-xs font-semibold mt-2 px-3 py-1 rounded-full ${colorTheme.bg} text-white`}>
-            {mode === 'countup' ? '正计时' : `${Math.round(initialTime / 60)} 分钟`}
-          </span>
-        </div>
-      </div>
-    );
-  }
-
-  if (clockStyle === 'digital') {
-    return (
-      <div className="flex flex-col items-center mb-6 shrink-0">
-        <div
-          className={`px-8 py-6 rounded-3xl border-2 shadow-xl transition-colors ${isActive ? 'focus-digital-live' : ''}`}
-          style={{ backgroundColor: cardBg, borderColor: colorTheme.primary }}
-        >
-          <span
-            className={`text-6xl font-mono font-bold tracking-widest ${isSciTheme ? colorTheme.glow : ''}`}
-            style={{ color: textColor }}
-          >
-            {formattedTime}
-          </span>
-        </div>
-        <div className="flex items-center gap-3 mt-4">
-          <button
-            onClick={() => adjustTime(-5)}
-            className="p-2 rounded-full transition-colors"
-            style={{ backgroundColor: cardBg, color: textSecondary }}
-          >
-            <ChevronDown className="w-5 h-5" />
-          </button>
-          <span className="text-sm" style={{ color: textSecondary }}>
-            {Math.round(initialTime / 60)} 分钟
-          </span>
-          <button
-            onClick={() => adjustTime(5)}
-            className="p-2 rounded-full transition-colors"
-            style={{ backgroundColor: cardBg, color: textSecondary }}
-          >
-            <ChevronUp className="w-5 h-5" />
-          </button>
-        </div>
-      </div>
-    );
-  }
+  const boundedProgress = Math.max(0, Math.min(1, progress));
+  const dashOffset = CIRCUMFERENCE * (1 - boundedProgress);
 
   return (
-    <div className="flex flex-col items-center mb-6 shrink-0">
-      <span
-        className={`text-8xl font-extralight tracking-tight tabular-nums ${isSciTheme ? colorTheme.glow : ''} ${isActive ? 'focus-time-live' : ''}`}
-        style={{ color: textColor }}
-      >
-        {formattedTime}
-      </span>
-      <div className="w-48 h-1 rounded-full mt-4 overflow-hidden" style={{ backgroundColor: borderColor }}>
+    <div
+      role="timer"
+      aria-label={`${mode === 'countdown' ? '倒计时' : '正计时'} ${formattedTime}`}
+      className="relative flex size-[264px] shrink-0 items-center justify-center"
+    >
+      {clockStyle === 'ring' && (
+        <svg
+          className="absolute inset-0 size-full -rotate-90"
+          viewBox="0 0 264 264"
+          aria-hidden="true"
+        >
+          <circle
+            cx="132"
+            cy="132"
+            r={RADIUS}
+            fill="none"
+            stroke={borderColor}
+            strokeOpacity="0.55"
+            strokeWidth="5"
+          />
+          <circle
+            cx="132"
+            cy="132"
+            r={RADIUS}
+            fill="none"
+            stroke={colorTheme.primary}
+            strokeWidth="5"
+            strokeLinecap="round"
+            strokeDasharray={CIRCUMFERENCE}
+            strokeDashoffset={dashOffset}
+            style={{ transition: 'stroke-dashoffset 0.65s linear, stroke 0.3s ease' }}
+          />
+        </svg>
+      )}
+
+      {clockStyle === 'digital' && (
         <div
-          className={`h-full ${colorTheme.bg} transition-all duration-1000`}
-          style={{ width: `${(progress / 283) * 100}%` }}
+          className="absolute inset-3 rounded-full border"
+          style={{ borderColor, backgroundColor: 'color-mix(in srgb, var(--eye-bg-primary) 38%, transparent)' }}
+          aria-hidden="true"
         />
+      )}
+
+      <div className="relative z-10 flex flex-col items-center px-4 text-center">
+        <span
+          className="select-none whitespace-nowrap text-[64px] font-normal leading-none tracking-[-0.065em] tabular-nums"
+          style={{ color: textColor }}
+        >
+          {formattedTime}
+        </span>
+        <span
+          className="mt-4 text-[11px] font-normal tracking-[0.12em]"
+          style={{ color: textSecondary }}
+        >
+          {mode === 'countdown' ? '剩余时间' : '已专注'}
+        </span>
       </div>
+
+      {clockStyle !== 'ring' && (
+        <div
+          className="absolute bottom-7 left-1/2 h-1 w-20 -translate-x-1/2 overflow-hidden rounded-full"
+          style={{ backgroundColor: borderColor }}
+          aria-hidden="true"
+        >
+          <div
+            className="h-full rounded-full transition-[width] duration-500"
+            style={{ width: `${boundedProgress * 100}%`, backgroundColor: colorTheme.primary }}
+          />
+        </div>
+      )}
     </div>
   );
 };

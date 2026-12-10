@@ -10,8 +10,8 @@ export const COLOR_THEMES = [
     bg: 'bg-[#8a9a5b]',
     ring: 'text-[#8a9a5b]',
     glow: 'drop-shadow-[0_0_15px_rgba(138,154,91,0.7)]',
-    pageBg: '#e8ecd8',
-    pageBgDark: '#1a2210',
+    pageBg: '#f3f2eb',
+    pageBgDark: '#181b16',
   },
   {
     id: 'ocean',
