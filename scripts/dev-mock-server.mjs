@@ -30,12 +30,26 @@ const DEMO_PASSWORD = ['demo', '1234'].join('');
 
 const USER_A = '11111111-1111-4111-8111-111111111111';
 const USER_B = '22222222-2222-4222-8222-222222222222';
+// 2.0 按 couple_id 划分数据边界。演示账号必须预先放进同一个情侣空间，
+// 否则 resolveCouple 会给两人各建一个「单人空间」，胶囊、变更流这些
+// 情侣共享的东西在本地预览里就永远是空的——那不是 bug，是种子没跟上。
+const COUPLE_AB = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 
 const now = new Date().toISOString();
 const passwordHash = bcrypt.hashSync(DEMO_PASSWORD, 10);
 
 const mock = createMockSupabase({
   tables: {
+    couples: [
+      {
+        id: COUPLE_AB,
+        start_date: '2021-10-12',
+        status: 'dating',
+        cover_image: null,
+        created_at: now,
+        updated_at: now,
+      },
+    ],
     users: [
       {
         id: USER_A,
@@ -48,6 +62,7 @@ const mock = createMockSupabase({
         avatar: null,
         gender: 'female',
         partner_id: USER_B,
+        couple_id: COUPLE_AB,
         token_version: 0,
         created_at: now,
         updated_at: now,
@@ -63,6 +78,7 @@ const mock = createMockSupabase({
         avatar: null,
         gender: 'male',
         partner_id: USER_A,
+        couple_id: COUPLE_AB,
         token_version: 0,
         created_at: now,
         updated_at: now,

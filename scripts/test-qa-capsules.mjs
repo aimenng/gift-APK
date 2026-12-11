@@ -303,6 +303,23 @@ console.log('\n[7] 变更流：游标语义');
   const caughtUp = await get(`/api/changes?since=${afterDelete.payload?.seq}`, tokenA);
   check('追平后不再重复投递', caughtUp.payload?.events?.length === 0, brief(caughtUp));
 
+  // 「伴侣界面自动更新」的全部前提：B 的增量流里必须出现 A 的写入。
+  // 下面只验了陌生人互不可见，那只能证明「没漏出去」，证明不了「对方收得到」。
+  const partnerBoot = await get('/api/changes', tokenB);
+  const partnerHighWater = partnerBoot.payload?.seq;
+  check('伴侣也能拿到水位线', Number.isFinite(partnerHighWater), `got=${partnerHighWater}`);
+  const partnerProbe = await post('/api/capsules', tokenA, { title: '伴侣可见性探针', content: 'c', unlockAt: future(30) });
+  const partnerProbeId = capsuleIdOf(partnerProbe);
+  const partnerFeed = await get(`/api/changes?since=${partnerHighWater}`, tokenB);
+  const partnerEvents = partnerFeed.payload?.events || [];
+  const partnerInsert = partnerEvents.find(
+    (e) => e.table === 'time_capsules' && e.action === 'insert' && e.recordId === partnerProbeId,
+  );
+  check('伴侣能看到对方的写入', Boolean(partnerInsert), JSON.stringify(partnerEvents.map((e) => `${e.table}/${e.action}`)).slice(0, 240));
+  check('伴侣看到的 actorId 是作者本人', partnerInsert?.actorId === USER_A, `got=${partnerInsert?.actorId}`);
+  check('伴侣的水位线同样前进', partnerFeed.payload?.seq > partnerHighWater, `${partnerHighWater} -> ${partnerFeed.payload?.seq}`);
+  await del(`/api/capsules/${partnerProbeId}`, tokenA);
+
   const strangerFeed = await get('/api/changes', tokenC);
   check('陌生人的变更流互不可见', (strangerFeed.payload?.events || []).length === 0, brief(strangerFeed));
   const badSince = await get('/api/changes?since=-1', tokenA);
