@@ -16,8 +16,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentView, onChangeView 
         <NavItem
           icon={Home}
           label="首页"
-          isActive={currentView === View.TIMELINE}
-          onClick={() => onChangeView(View.TIMELINE)}
+          isActive={currentView === View.HOME}
+          onClick={() => onChangeView(View.HOME)}
         />
 
         <NavItem

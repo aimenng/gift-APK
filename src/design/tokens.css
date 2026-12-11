@@ -1,0 +1,329 @@
+/**
+ * Gifts 2.0 design tokens — the CSS side of DESIGN.md.
+ *
+ * DESIGN.md is the source of truth; this file is its mechanical translation.
+ * Components read these variables and never hardcode a colour, radius or
+ * duration. If a value here and DESIGN.md disagree, DESIGN.md wins and this
+ * file is the bug.
+ *
+ * These are deliberately namespaced away from the 1.0 `--eye-*` variables so a
+ * half-migrated screen cannot silently pick up the old palette.
+ */
+
+:root {
+  /* ── paper & ink ─────────────────────────────────────────────────────── */
+  --paper: #fbfaf6;
+  --paper-2: #f4f2ea;
+  --paper-3: #ebe8dc;
+  --ink: #2c2f27;
+  --ink-2: #6e7267;
+  --ink-3: #a3a69b;
+  --hairline: #e3e0d4;
+
+  /* ── sage (the one accent) ───────────────────────────────────────────── */
+  --sage-50: #f2f5ec;
+  --sage-100: #e1e9d2;
+  --sage-300: #b7c796;
+  --sage-500: #8a9a5b;
+  --sage-600: #74854b;
+  --sage-700: #5c6b38;
+
+  /* ── semantic colours — only where the meaning is unambiguous ────────── */
+  --rose: #d9728a;
+  --rose-soft: #f7e4e8;
+  --amber: #d9a441;
+  --amber-soft: #f8eed8;
+  --danger: #c8553d;
+  --success: #6e9b5a;
+
+  /* ── glass (floating layers only, never cards) ───────────────────────── */
+  --glass-bg: color-mix(in srgb, var(--paper) 72%, transparent);
+  --glass-border: color-mix(in srgb, var(--ink) 8%, transparent);
+  --glass-blur: saturate(180%) blur(24px);
+
+  /* ── radii ───────────────────────────────────────────────────────────── */
+  --r-sm: 12px;
+  --r-md: 20px;
+  --r-lg: 28px;
+  --r-xl: 36px;
+  --r-full: 9999px;
+
+  /* ── shadows — ink-tinted, never pure black ──────────────────────────── */
+  --shadow-card: 0 1px 2px color-mix(in srgb, var(--ink) 4%, transparent),
+    0 8px 24px -12px color-mix(in srgb, var(--ink) 10%, transparent);
+  --shadow-float: 0 4px 12px color-mix(in srgb, var(--ink) 8%, transparent),
+    0 24px 48px -16px color-mix(in srgb, var(--ink) 18%, transparent);
+
+  /* ── type ────────────────────────────────────────────────────────────── */
+  --font-display: 'Playfair Display', 'Noto Serif SC', Georgia, serif;
+  --font-num: 'Playfair Display', ui-serif, Georgia, serif;
+  --font-ui: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+
+  --text-display-xl: 56px;
+  --text-display-lg: 40px;
+  --text-title: 20px;
+  --text-subtitle: 16px;
+  --text-body: 15px;
+  --text-caption: 13px;
+  --text-micro: 11px;
+
+  /* ── motion (mirrored in src/design/motion.ts) ───────────────────────── */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-enter: 320ms;
+  --dur-move: 420ms;
+  --dur-exit: 160ms;
+  --dur-hover: 180ms;
+  --breathe: 2400ms;
+
+  /* ── layout ──────────────────────────────────────────────────────────── */
+  --page-gutter: 20px;
+  --bento-gap: 12px;
+}
+
+.dark {
+  --paper: #161813;
+  --paper-2: #1e211a;
+  --paper-3: #272b22;
+  --ink: #e7e5de;
+  --ink-2: #a3a69b;
+  --ink-3: #6e7267;
+  --hairline: #2e3228;
+
+  /* Lifted so accent text keeps ≥ 4.5:1 against the dark paper. */
+  --sage-50: #232a1c;
+  --sage-100: #2c3522;
+  --sage-300: #5a6b45;
+  --sage-500: #a4b87a;
+  --sage-600: #b9c98f;
+  --sage-700: #d2deb0;
+
+  --rose: #e88ea3;
+  --rose-soft: #33222a;
+  --amber: #e6b85c;
+  --amber-soft: #332b1c;
+  --danger: #e07a62;
+  --success: #8fb87a;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --bento-gap: 16px;
+    --page-gutter: 24px;
+  }
+}
+
+/* ── base primitives ──────────────────────────────────────────────────── */
+
+.v2-page {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+  line-height: 1.6;
+}
+
+.v2-card {
+  background: var(--paper-2);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-card);
+  transition:
+    transform var(--dur-hover) var(--ease-out),
+    box-shadow var(--dur-hover) var(--ease-out);
+}
+
+.v2-card-interactive {
+  cursor: pointer;
+}
+
+.v2-card-interactive:hover,
+.v2-card-interactive:active {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-float);
+}
+
+.v2-card:focus-visible {
+  outline: 2px solid var(--sage-500);
+  outline-offset: 2px;
+}
+
+/* Serif is reserved for numbers that carry meaning — see DESIGN.md §3.1. */
+.v2-num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.v2-title {
+  font-size: var(--text-title);
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.v2-subtitle {
+  font-size: var(--text-subtitle);
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+.v2-caption {
+  font-size: var(--text-caption);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.v2-micro {
+  font-size: var(--text-micro);
+  line-height: 1.4;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+
+/* ── buttons ──────────────────────────────────────────────────────────── */
+
+.v2-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: var(--r-full);
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+  font-weight: 600;
+  transition:
+    background var(--dur-hover) var(--ease-out),
+    transform var(--dur-hover) var(--ease-out),
+    opacity var(--dur-hover) var(--ease-out);
+}
+
+.v2-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.v2-btn:focus-visible {
+  outline: 2px solid var(--sage-500);
+  outline-offset: 2px;
+}
+
+.v2-btn-primary {
+  background: var(--sage-500);
+  color: #fff;
+}
+
+.v2-btn-primary:hover:not(:disabled) {
+  background: var(--sage-600);
+}
+
+.v2-btn-primary:active:not(:disabled) {
+  background: var(--sage-700);
+  transform: scale(0.98);
+}
+
+.v2-btn-secondary {
+  background: var(--paper-2);
+  color: var(--ink);
+  border: 1px solid var(--hairline);
+}
+
+.v2-btn-secondary:hover:not(:disabled) {
+  background: var(--paper-3);
+}
+
+.v2-btn-ghost {
+  min-height: 40px;
+  background: transparent;
+  color: var(--ink-2);
+}
+
+.v2-btn-danger {
+  background: var(--danger);
+  color: #fff;
+}
+
+/* ── bento grid ───────────────────────────────────────────────────────── */
+
+.v2-bento {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--bento-gap);
+  padding: 0 var(--page-gutter);
+}
+
+.v2-bento-span-2 {
+  grid-column: span 2;
+}
+
+@media (min-width: 768px) {
+  .v2-bento {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .v2-bento-span-2 {
+    grid-column: span 2;
+  }
+
+  .v2-bento-span-4 {
+    grid-column: span 4;
+  }
+}
+
+/* ── inputs ───────────────────────────────────────────────────────────── */
+
+.v2-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  background: var(--paper-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+}
+
+.v2-input::placeholder {
+  color: var(--ink-3);
+}
+
+.v2-input:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--sage-500);
+}
+
+.v2-field-error {
+  margin-top: 6px;
+  font-size: var(--text-caption);
+  color: var(--danger);
+}
+
+/* ── floating layers ──────────────────────────────────────────────────── */
+
+.v2-glass {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+.v2-sheet {
+  background: var(--paper);
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  box-shadow: var(--shadow-float);
+}
+
+/* ── reduced motion: everything degrades to opacity ───────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .v2-card,
+  .v2-card-interactive,
+  .v2-btn {
+    transition: opacity var(--dur-hover) linear;
+    transform: none !important;
+  }
+}

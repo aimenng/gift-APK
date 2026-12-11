@@ -36,6 +36,7 @@ import {
   validateMemoryImageInput,
 } from '../../imageStorage.js';
 import * as __services from '../../services/appServices.js';
+import { notifyChangeSoon } from '../../notify.js';
 const { RANDOM_ROTATIONS, MEMORY_TITLE_MAX_LENGTH, EVENT_TITLE_MAX_LENGTH, EVENT_SUBTITLE_MAX_LENGTH, EVENT_TYPE_MAX_LENGTH, MEMORY_CREATE_DEDUP_TTL_MS, EVENT_CREATE_DEDUP_TTL_MS, memoryCreateInFlight, memoryCreateRecent, eventCreateInFlight, eventCreateRecent, fireAndForget, isPendingBindingConflict, isLikelySupabaseNetworkError, pickRandomRotation, normalizeMemoryRotation, normalizeRequiredText, normalizeOptionalText, normalizeDateOnlyString, parseStrictDateOnlyString, parseOptionalStrictDate, buildMemoryCreateDedupKey, pruneRecentMemoryCreateMap, buildEventCreateDedupKey, pruneRecentEventCreateMap, computeYearStats, mapWithConcurrency, parsePaginationQuery, buildPaginationMeta, buildPaginationMetaWithoutCount, buildSharedUserIds, loadUserMapByIds, loadMemoriesByUsers, loadYearStatsByUsers, loadEventsByUsers, PERIOD_FLOW_LEVELS, PERIOD_MOOD_CANONICAL, FOCUS_TIMER_MODES, FOCUS_TIMER_DEFAULT_INITIAL_SECONDS, FOCUS_TIMER_MIN_INITIAL_SECONDS, FOCUS_TIMER_MAX_INITIAL_SECONDS, FOCUS_TIMER_MAX_CURRENT_SECONDS, clampNonNegativeInt, toDateOnly, normalizePeriodMood, mapFocusStats, mapFocusTimerState, computeFocusTimerCurrentSeconds, ensureFocusStatsRow, ensureFocusTimerStateRow, mapPeriodAuthor, mapPeriodEntry, cleanupUploadedImages, mapMemoryForResponse, mapMemoriesForResponse, createBindingRequest, loadLatestPendingByRequester, loadLatestPendingByTarget, expireStalePendingBindingsForPair, getConnectPendingState, expirePendingBindingsForRequester, expirePendingBindingsForTarget, applyBindingAcceptance, loadFuzzyHealthFlags, DIARY_CONTENT_MAX_LENGTH, mapDiaryEntry, WISH_TITLE_MAX_LENGTH, WISH_LINK_MAX_LENGTH, mapWish, VALID_MOODS, MOOD_NOTE_MAX_LENGTH, mapDailyMood, THUMBKISS_WINDOW_SECONDS, mapThumbkissSession, unsubscribeHandler } = __services;
 
 const router = Router();
@@ -89,6 +90,15 @@ router.post(
       .select('*')
       .single();
     if (error) throw error;
+
+    // The partner is waiting on this; without a feed event they would only see
+    // it on their next poll, which is most of the press window.
+    notifyChangeSoon({
+      userId: req.userId,
+      table: 'thumbkiss_sessions',
+      action: 'insert',
+      recordId: data?.id ?? null,
+    });
 
     return res.json({ session: mapThumbkissSession(data) });
   })
@@ -175,6 +185,14 @@ router.post(
       .select('*')
       .single();
     if (updateError) throw updateError;
+
+    notifyChangeSoon({
+      userId: req.userId,
+      table: 'thumbkiss_sessions',
+      action: 'update',
+      recordId: req.params.id,
+      payload: { status: updated?.status ?? null },
+    });
 
     return res.json({ session: mapThumbkissSession(updated) });
   })

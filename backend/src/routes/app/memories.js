@@ -36,6 +36,7 @@ import {
   validateMemoryImageInput,
 } from '../../imageStorage.js';
 import * as __services from '../../services/appServices.js';
+import { notifyChangeSoon } from '../../notify.js';
 const { RANDOM_ROTATIONS, MEMORY_TITLE_MAX_LENGTH, EVENT_TITLE_MAX_LENGTH, EVENT_SUBTITLE_MAX_LENGTH, EVENT_TYPE_MAX_LENGTH, MEMORY_CREATE_DEDUP_TTL_MS, EVENT_CREATE_DEDUP_TTL_MS, memoryCreateInFlight, memoryCreateRecent, eventCreateInFlight, eventCreateRecent, fireAndForget, isPendingBindingConflict, isLikelySupabaseNetworkError, pickRandomRotation, normalizeMemoryRotation, normalizeRequiredText, normalizeOptionalText, normalizeDateOnlyString, parseStrictDateOnlyString, parseOptionalStrictDate, buildMemoryCreateDedupKey, pruneRecentMemoryCreateMap, buildEventCreateDedupKey, pruneRecentEventCreateMap, computeYearStats, mapWithConcurrency, parsePaginationQuery, buildPaginationMeta, buildPaginationMetaWithoutCount, buildSharedUserIds, loadUserMapByIds, loadMemoriesByUsers, loadYearStatsByUsers, loadEventsByUsers, PERIOD_FLOW_LEVELS, PERIOD_MOOD_CANONICAL, FOCUS_TIMER_MODES, FOCUS_TIMER_DEFAULT_INITIAL_SECONDS, FOCUS_TIMER_MIN_INITIAL_SECONDS, FOCUS_TIMER_MAX_INITIAL_SECONDS, FOCUS_TIMER_MAX_CURRENT_SECONDS, clampNonNegativeInt, toDateOnly, normalizePeriodMood, mapFocusStats, mapFocusTimerState, computeFocusTimerCurrentSeconds, ensureFocusStatsRow, ensureFocusTimerStateRow, mapPeriodAuthor, mapPeriodEntry, cleanupUploadedImages, mapMemoryForResponse, mapMemoriesForResponse, createBindingRequest, loadLatestPendingByRequester, loadLatestPendingByTarget, expireStalePendingBindingsForPair, getConnectPendingState, expirePendingBindingsForRequester, expirePendingBindingsForTarget, applyBindingAcceptance, loadFuzzyHealthFlags, DIARY_CONTENT_MAX_LENGTH, mapDiaryEntry, WISH_TITLE_MAX_LENGTH, WISH_LINK_MAX_LENGTH, mapWish, VALID_MOODS, MOOD_NOTE_MAX_LENGTH, mapDailyMood, THUMBKISS_WINDOW_SECONDS, mapThumbkissSession, unsubscribeHandler } = __services;
 
 const router = Router();
@@ -171,6 +172,12 @@ router.post(
     try {
       const createdMemory = await createMemoryTask;
       memoryCreateRecent.set(dedupKey, { at: Date.now(), memory: createdMemory });
+      notifyChangeSoon({
+        userId: req.userId,
+        table: 'memories',
+        action: 'insert',
+        recordId: createdMemory?.id ?? null,
+      });
       return res.status(201).json({ memory: createdMemory });
     } finally {
       memoryCreateInFlight.delete(dedupKey);
@@ -263,6 +270,13 @@ router.post(
     try {
       const memories = await createBatchTask;
       memoryBatchRecent.set(dedupKey, { at: Date.now(), memories });
+      notifyChangeSoon({
+        userId: req.userId,
+        table: 'memories',
+        action: 'insert',
+        recordId: memories?.[0]?.id ?? null,
+        payload: { count: memories?.length ?? 0 },
+      });
       return res.status(201).json({ memories });
     } finally {
       memoryBatchInFlight.delete(dedupKey);
@@ -339,6 +353,12 @@ router.patch(
           'memory-update-previous-image-cleanup'
         );
       }
+      notifyChangeSoon({
+        userId: req.userId,
+        table: 'memories',
+        action: 'update',
+        recordId: data?.id ?? req.params.id,
+      });
       return res.json({ memory: await mapMemoryForResponse(data) });
     } catch (error) {
       await cleanupUploadedImages([uploadedStorageKey], 'memory-update-cleanup');
@@ -365,6 +385,12 @@ router.delete(
     const { error } = await supabase.from('memories').delete().eq('id', req.params.id).eq('user_id', req.userId);
     if (error) throw error;
     await cleanupUploadedImages([previousStorageKey], 'memory-delete-cleanup');
+    notifyChangeSoon({
+      userId: req.userId,
+      table: 'memories',
+      action: 'delete',
+      recordId: req.params.id,
+    });
     return res.status(204).send();
   })
 );

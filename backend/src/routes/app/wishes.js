@@ -5,6 +5,7 @@ import { fetchLinkPreview } from '../../linkPreview.js';
 import { supabase } from '../../supabaseClient.js';
 import { buildHttpError, nowIso, withAsync } from '../../helpers.js';
 import { buildSharedUserIds, loadUserMapByIds, mapWish } from '../../services/appServices.js';
+import { notifyChangeSoon } from '../../notify.js';
 import {
   WISH_LINK_MAX_LENGTH,
   wishCreateSchema,
@@ -75,6 +76,12 @@ router.post(
     if (error) throw error;
 
     const authorMap = await loadUserMapByIds([req.userId]);
+    notifyChangeSoon({
+      userId: req.userId,
+      table: 'wishes',
+      action: 'insert',
+      recordId: data?.id ?? null,
+    });
     return res.json({ wish: mapWish(data, authorMap) });
   })
 );
@@ -114,6 +121,12 @@ router.patch(
     if (!data) throw buildHttpError(404, '愿望不存在');
 
     const authorMap = await loadUserMapByIds(sharedIds);
+    notifyChangeSoon({
+      userId: req.userId,
+      table: 'wishes',
+      action: 'update',
+      recordId: data?.id ?? req.params.id,
+    });
     return res.json({ wish: mapWish(data, authorMap) });
   })
 );
@@ -123,12 +136,21 @@ router.delete(
   requireAuth,
   withAsync(async (req, res) => {
     // Only the author can delete
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('wishes')
       .delete()
       .eq('id', req.params.id)
-      .eq('user_id', req.userId);
+      .eq('user_id', req.userId)
+      .select('id');
     if (error) throw error;
+    if (data?.length) {
+      notifyChangeSoon({
+        userId: req.userId,
+        table: 'wishes',
+        action: 'delete',
+        recordId: req.params.id,
+      });
+    }
     return res.status(204).send();
   })
 );

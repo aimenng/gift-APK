@@ -36,6 +36,7 @@ import {
   validateMemoryImageInput,
 } from '../../imageStorage.js';
 import * as __services from '../../services/appServices.js';
+import { notifyChangeSoon } from '../../notify.js';
 const { RANDOM_ROTATIONS, MEMORY_TITLE_MAX_LENGTH, EVENT_TITLE_MAX_LENGTH, EVENT_SUBTITLE_MAX_LENGTH, EVENT_TYPE_MAX_LENGTH, MEMORY_CREATE_DEDUP_TTL_MS, EVENT_CREATE_DEDUP_TTL_MS, memoryCreateInFlight, memoryCreateRecent, eventCreateInFlight, eventCreateRecent, fireAndForget, isPendingBindingConflict, isLikelySupabaseNetworkError, pickRandomRotation, normalizeMemoryRotation, normalizeRequiredText, normalizeOptionalText, normalizeDateOnlyString, parseStrictDateOnlyString, parseOptionalStrictDate, buildMemoryCreateDedupKey, pruneRecentMemoryCreateMap, buildEventCreateDedupKey, pruneRecentEventCreateMap, computeYearStats, mapWithConcurrency, parsePaginationQuery, buildPaginationMeta, buildPaginationMetaWithoutCount, buildSharedUserIds, loadUserMapByIds, loadMemoriesByUsers, loadYearStatsByUsers, loadEventsByUsers, PERIOD_FLOW_LEVELS, PERIOD_MOOD_CANONICAL, FOCUS_TIMER_MODES, FOCUS_TIMER_DEFAULT_INITIAL_SECONDS, FOCUS_TIMER_MIN_INITIAL_SECONDS, FOCUS_TIMER_MAX_INITIAL_SECONDS, FOCUS_TIMER_MAX_CURRENT_SECONDS, clampNonNegativeInt, toDateOnly, normalizePeriodMood, mapFocusStats, mapFocusTimerState, computeFocusTimerCurrentSeconds, ensureFocusStatsRow, ensureFocusTimerStateRow, mapPeriodAuthor, mapPeriodEntry, cleanupUploadedImages, mapMemoryForResponse, mapMemoriesForResponse, createBindingRequest, loadLatestPendingByRequester, loadLatestPendingByTarget, expireStalePendingBindingsForPair, getConnectPendingState, expirePendingBindingsForRequester, expirePendingBindingsForTarget, applyBindingAcceptance, loadFuzzyHealthFlags, DIARY_CONTENT_MAX_LENGTH, mapDiaryEntry, WISH_TITLE_MAX_LENGTH, WISH_LINK_MAX_LENGTH, mapWish, VALID_MOODS, MOOD_NOTE_MAX_LENGTH, mapDailyMood, THUMBKISS_WINDOW_SECONDS, mapThumbkissSession, unsubscribeHandler } = __services;
 
 const router = Router();
@@ -114,6 +115,12 @@ router.post(
     try {
       const createdEvent = await createEventTask;
       eventCreateRecent.set(dedupKey, { at: Date.now(), event: createdEvent });
+      notifyChangeSoon({
+        userId: req.userId,
+        table: 'events',
+        action: 'insert',
+        recordId: createdEvent?.id ?? null,
+      });
       return res.status(201).json({ event: createdEvent });
     } finally {
       eventCreateInFlight.delete(dedupKey);
@@ -156,6 +163,12 @@ router.patch(
       .select('*')
       .single();
     if (error) throw error;
+    notifyChangeSoon({
+      userId: req.userId,
+      table: 'events',
+      action: 'update',
+      recordId: data?.id ?? req.params.id,
+    });
     return res.json({ event: mapEvent(data) });
   })
 );
@@ -164,8 +177,23 @@ router.delete(
   '/events/:id',
   requireAuth,
   withAsync(async (req, res) => {
-    const { error } = await supabase.from('events').delete().eq('id', req.params.id).eq('user_id', req.userId);
+    // Select the deleted ids so a no-op delete (wrong owner, already gone) does
+    // not tell the partner's screen to refresh for a row that never changed.
+    const { data, error } = await supabase
+      .from('events')
+      .delete()
+      .eq('id', req.params.id)
+      .eq('user_id', req.userId)
+      .select('id');
     if (error) throw error;
+    if (data?.length) {
+      notifyChangeSoon({
+        userId: req.userId,
+        table: 'events',
+        action: 'delete',
+        recordId: req.params.id,
+      });
+    }
     return res.status(204).send();
   })
 );

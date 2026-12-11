@@ -92,6 +92,160 @@ create index if not exists idx_wishes_couple_created on public.wishes (couple_id
 create index if not exists idx_daily_mood_couple_date on public.daily_mood_entries (couple_id, entry_date desc);
 create index if not exists idx_thumbkiss_couple_status on public.thumbkiss_sessions (couple_id, status);
 
+-- ─── derive couple_id on write ──────────────────────────────────────────────
+-- NOT NULL below is only safe if something guarantees the column gets a value.
+-- The 1.0 write paths still insert by user_id and know nothing about couples;
+-- without a trigger, setting NOT NULL here turns every wish / memory / event /
+-- mood / thumbkiss insert into a 23502 failure in production.
+--
+-- The trigger derives the same ids the backfill uses, so an author who somehow
+-- has no couple yet (registered after this migration ran) gets one instead of
+-- an error. It reads users.couple_id back after writing it, so it converges on
+-- whatever the backend's ensureCoupleForUser already created.
+--
+-- On UPDATE it only rescues a null, never overwrites: daily_mood_entries is
+-- written with an upsert, and an upsert that hits a conflict runs the UPDATE
+-- path with the INSERT's column list — which has no couple_id and would
+-- otherwise blank the existing one.
+create or replace function public.fill_couple_id_from_author()
+returns trigger
+language plpgsql
+as $$
+declare
+  v_couple_id uuid;
+begin
+  if tg_op = 'UPDATE' then
+    if new.couple_id is null then
+      new.couple_id := old.couple_id;
+    end if;
+    return new;
+  end if;
+
+  if new.couple_id is not null then
+    return new;
+  end if;
+
+  select couple_id into v_couple_id
+    from public.users
+   where id = new.user_id;
+
+  if v_couple_id is null then
+    select case
+             when partner_id is not null
+               then md5(least(id, partner_id)::text || ':' || greatest(id, partner_id)::text)::uuid
+             else md5('solo:' || id::text)::uuid
+           end
+      into v_couple_id
+      from public.users
+     where id = new.user_id;
+
+    if v_couple_id is null then
+      raise exception '%: author % does not exist, cannot derive couple_id', tg_table_name, new.user_id
+        using errcode = '23503';
+    end if;
+
+    insert into public.couples (id, start_date)
+    values (v_couple_id, '2021-10-12'::date)
+    on conflict (id) do nothing;
+
+    update public.users
+       set couple_id = v_couple_id
+     where id = new.user_id
+       and couple_id is null;
+
+    -- Another writer may have won the race; whoever holds users.couple_id wins.
+    select couple_id into v_couple_id
+      from public.users
+     where id = new.user_id;
+  end if;
+
+  new.couple_id := v_couple_id;
+  return new;
+end;
+$$;
+
+-- thumbkiss_sessions has no user_id: the author is the initiator.
+create or replace function public.fill_couple_id_from_initiator()
+returns trigger
+language plpgsql
+as $$
+declare
+  v_couple_id uuid;
+begin
+  if tg_op = 'UPDATE' then
+    if new.couple_id is null then
+      new.couple_id := old.couple_id;
+    end if;
+    return new;
+  end if;
+
+  if new.couple_id is not null then
+    return new;
+  end if;
+
+  select couple_id into v_couple_id
+    from public.users
+   where id = new.initiator_id;
+
+  if v_couple_id is null then
+    select case
+             when partner_id is not null
+               then md5(least(id, partner_id)::text || ':' || greatest(id, partner_id)::text)::uuid
+             else md5('solo:' || id::text)::uuid
+           end
+      into v_couple_id
+      from public.users
+     where id = new.initiator_id;
+
+    if v_couple_id is null then
+      raise exception '%: initiator % does not exist, cannot derive couple_id', tg_table_name, new.initiator_id
+        using errcode = '23503';
+    end if;
+
+    insert into public.couples (id, start_date)
+    values (v_couple_id, '2021-10-12'::date)
+    on conflict (id) do nothing;
+
+    update public.users
+       set couple_id = v_couple_id
+     where id = new.initiator_id
+       and couple_id is null;
+
+    select couple_id into v_couple_id
+      from public.users
+     where id = new.initiator_id;
+  end if;
+
+  new.couple_id := v_couple_id;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_memories_fill_couple_id on public.memories;
+create trigger trg_memories_fill_couple_id
+  before insert or update on public.memories
+  for each row execute function public.fill_couple_id_from_author();
+
+drop trigger if exists trg_events_fill_couple_id on public.events;
+create trigger trg_events_fill_couple_id
+  before insert or update on public.events
+  for each row execute function public.fill_couple_id_from_author();
+
+drop trigger if exists trg_wishes_fill_couple_id on public.wishes;
+create trigger trg_wishes_fill_couple_id
+  before insert or update on public.wishes
+  for each row execute function public.fill_couple_id_from_author();
+
+drop trigger if exists trg_daily_mood_entries_fill_couple_id on public.daily_mood_entries;
+create trigger trg_daily_mood_entries_fill_couple_id
+  before insert or update on public.daily_mood_entries
+  for each row execute function public.fill_couple_id_from_author();
+
+drop trigger if exists trg_thumbkiss_sessions_fill_couple_id on public.thumbkiss_sessions;
+create trigger trg_thumbkiss_sessions_fill_couple_id
+  before insert or update on public.thumbkiss_sessions
+  for each row execute function public.fill_couple_id_from_initiator();
+
 -- Every shared row must belong to a couple. If this fails the backfill above
 -- missed something — do not relax it to nullable, fix the backfill.
 alter table public.memories alter column couple_id set not null;
@@ -168,3 +322,32 @@ create index if not exists idx_time_capsules_due
   where opened_at is null;
 
 alter table public.time_capsules enable row level security;
+
+-- ─── retire a couple once its last member is gone ───────────────────────────
+-- couples has no FK back to users, so deleting the last user would leave the
+-- couple row behind forever. The shared rows are already gone by then: they
+-- cascade off users.user_id first, and whatever still points at the couple
+-- cascades off this delete.
+create or replace function public.drop_orphaned_couple()
+returns trigger
+language plpgsql
+as $$
+begin
+  if old.couple_id is null then
+    return old;
+  end if;
+
+  delete from public.couples c
+   where c.id = old.couple_id
+     and not exists (
+       select 1 from public.users u where u.couple_id = c.id
+     );
+
+  return old;
+end;
+$$;
+
+drop trigger if exists trg_users_drop_orphaned_couple on public.users;
+create trigger trg_users_drop_orphaned_couple
+  after delete on public.users
+  for each row execute function public.drop_orphaned_couple();

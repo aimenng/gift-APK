@@ -10,6 +10,7 @@ import { requireAuth } from '../../auth.js';
 import { withAsync } from '../../helpers.js';
 import { resolveCouple } from '../../couple.js';
 import { readChanges, readLatestSeq } from '../../changeFeed.js';
+import { isMissingSchemaError } from '../../notify.js';
 
 const router = Router();
 
@@ -17,20 +18,46 @@ router.get(
   '/changes',
   requireAuth,
   withAsync(async (req, res) => {
-    const { coupleId } = await resolveCouple(req.userId);
-
     const rawSince = req.query?.since;
-    if (rawSince === undefined || rawSince === null || rawSince === '') {
-      const seq = await readLatestSeq(coupleId);
-      return res.json({ seq, events: [], bootstrapped: true });
+    const hasSince = rawSince !== undefined && rawSince !== null && rawSince !== '';
+
+    if (hasSince) {
+      const since = Number(rawSince);
+      if (!Number.isFinite(since) || since < 0) {
+        return res.status(400).json({ error: 'since 必须是非负整数' });
+      }
+    }
+
+    let coupleId;
+    try {
+      ({ coupleId } = await resolveCouple(req.userId));
+    } catch (error) {
+      // Before the 2.0 migration there is no `couples` table. Degrade to an
+      // empty feed rather than 500-ing a client that is otherwise fine.
+      if (isMissingSchemaError(error)) return res.json({ seq: 0, events: [], bootstrapped: true });
+      throw error;
+    }
+
+    if (!hasSince) {
+      try {
+        const seq = await readLatestSeq(coupleId);
+        return res.json({ seq, events: [], bootstrapped: true });
+      } catch (error) {
+        if (isMissingSchemaError(error)) return res.json({ seq: 0, events: [], bootstrapped: true });
+        throw error;
+      }
     }
 
     const since = Number(rawSince);
-    if (!Number.isFinite(since) || since < 0) {
-      return res.status(400).json({ error: 'since 必须是非负整数' });
+
+    let events;
+    try {
+      events = await readChanges({ coupleId, since });
+    } catch (error) {
+      if (isMissingSchemaError(error)) return res.json({ seq: since, events: [] });
+      throw error;
     }
 
-    const events = await readChanges({ coupleId, since });
     const seq = events.length ? Number(events[events.length - 1].seq) : since;
 
     return res.json({

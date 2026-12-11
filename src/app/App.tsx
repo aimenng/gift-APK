@@ -30,6 +30,9 @@ const VERCEL_SPEED_INSIGHTS_ENABLED = import.meta.env.VITE_ENABLE_SPEED_INSIGHTS
  * 都要先付整包的下载与解析成本。拆开之后，封面能更早出图，登录后进时间轴时
  * 才去取那部分代码——落地页到时间轴之间隔着「登录」这一次交互，足够把包取回来。
  */
+const HomePage = React.lazy(() =>
+  import('@/features/home/Home').then((m) => ({ default: m.HomePage }))
+);
 const TimelinePage = React.lazy(() =>
   import('@/features/timeline/Timeline').then((m) => ({ default: m.TimelinePage }))
 );
@@ -120,7 +123,7 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     if (!awaitingAuthRoute || !currentUser) return;
     setAwaitingAuthRoute(false);
-    navigateTo(currentUser.boundInvitationCode ? View.TIMELINE : View.CONNECTION);
+    navigateTo(currentUser.boundInvitationCode ? View.HOME : View.CONNECTION);
     // navigateTo 每次渲染都是新函数，故意不放进依赖，避免重复跳转
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [awaitingAuthRoute, currentUser]);
@@ -133,7 +136,7 @@ const AppContent: React.FC = () => {
         <LandingPage
           onEnter={() => {
             if (currentUser) {
-              navigateTo(View.TIMELINE);
+              navigateTo(View.HOME);
               return;
             }
             setAuthOrigin('landing');
@@ -160,9 +163,17 @@ const AppContent: React.FC = () => {
       case View.CONNECTION:
         return (
           <ConnectionPage
-            onComplete={() => navigateTo(View.TIMELINE)}
+            onComplete={() => navigateTo(View.HOME)}
             onLogin={() => navigateTo(View.ACCOUNT_SECURITY)}
             onBack={() => navigateTo(View.PROFILE)}
+          />
+        );
+      case View.HOME:
+        return (
+          <HomePage
+            onOpenWall={() => navigateTo(View.TIMELINE)}
+            onOpenAnniversary={() => navigateTo(View.ANNIVERSARY)}
+            onOpenProfile={() => navigateTo(View.PROFILE)}
           />
         );
       case View.TIMELINE:

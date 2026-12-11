@@ -3,6 +3,7 @@ import type { DAILY_MOOD_VALUES } from '../../shared/contracts/mood.js';
 export enum View {
   LANDING = 'LANDING',
   CONNECTION = 'CONNECTION',
+  HOME = 'HOME',
   TIMELINE = 'TIMELINE',
   FOCUS = 'FOCUS',
   ANNIVERSARY = 'ANNIVERSARY',
