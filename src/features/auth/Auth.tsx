@@ -407,8 +407,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack, onAuthenticated }) =
                     </span>
                   </div>
                   <div className="v2-row">
-                    <span className="v2-row-label">安全等级</span>
-                    <span className="v2-row-value !text-[var(--sage-700)]">高</span>
+                    <span className="v2-row-label">登录方式</span>
+                    <span className="v2-row-value">邮箱 + 密码</span>
                   </div>
                 </div>
               </section>
@@ -608,6 +608,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack, onAuthenticated }) =
                     />
                     <input
                       type="email"
+                      name="email"
+                      autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="example@email.com"
@@ -626,6 +628,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack, onAuthenticated }) =
                     />
                     <input
                       type={showLoginPassword ? 'text' : 'password'}
+                      name="password"
+                      autoComplete="current-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="至少 6 位"
@@ -677,6 +681,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack, onAuthenticated }) =
                     />
                     <input
                       type="email"
+                      name="email"
+                      autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="example@email.com"
@@ -713,6 +719,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack, onAuthenticated }) =
                     type="text"
                     maxLength={6}
                     inputMode="numeric"
+                    name="resetCode"
+                    autoComplete="one-time-code"
                     value={resetCode}
                     onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     placeholder="请输入 6 位验证码"
@@ -730,6 +738,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack, onAuthenticated }) =
                     />
                     <input
                       type={showResetNewPassword ? 'text' : 'password'}
+                      name="resetPassword"
+                      autoComplete="new-password"
                       value={resetPassword}
                       onChange={(e) => setResetPassword(e.target.value)}
                       placeholder="至少 6 位"
@@ -759,6 +769,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack, onAuthenticated }) =
                     />
                     <input
                       type={showResetConfirmNewPassword ? 'text' : 'password'}
+                      name="resetConfirmPassword"
+                      autoComplete="new-password"
                       value={resetConfirmPassword}
                       onChange={(e) => setResetConfirmPassword(e.target.value)}
                       placeholder="再次输入新密码"
@@ -821,6 +833,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack, onAuthenticated }) =
                   />
                   <input
                     type="email"
+                    name="email"
+                    autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="example@email.com"
@@ -839,6 +853,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack, onAuthenticated }) =
                   />
                   <input
                     type={showRegPassword ? 'text' : 'password'}
+                    name="password"
+                    autoComplete="new-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="至少 6 位"
@@ -868,6 +884,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack, onAuthenticated }) =
                   />
                   <input
                     type={showRegConfirmPassword ? 'text' : 'password'}
+                    name="confirmPassword"
+                    autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="再次输入密码"
@@ -930,6 +948,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack, onAuthenticated }) =
                   type="text"
                   maxLength={6}
                   inputMode="numeric"
+                  name="verificationCode"
+                  autoComplete="one-time-code"
                   value={verificationCode}
                   onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="请输入 6 位验证码"

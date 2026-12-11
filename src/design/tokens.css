@@ -296,6 +296,18 @@
   box-shadow: 0 0 0 2px var(--sage-500);
 }
 
+/* A disabled field kept the full ink colour and the focus ring, so it read as
+   editable while silently swallowing input. */
+.v2-input:disabled {
+  background: var(--paper-2);
+  color: var(--ink-3);
+  cursor: not-allowed;
+}
+
+.v2-input:disabled:focus {
+  box-shadow: none;
+}
+
 .v2-field-error {
   margin-top: 6px;
   font-size: var(--text-caption);

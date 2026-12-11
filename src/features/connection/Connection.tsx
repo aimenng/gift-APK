@@ -63,6 +63,13 @@ export const ConnectionPage: React.FC<ConnectionProps> = ({ onComplete, onLogin,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser?.id]);
 
+  // The initial useState(!isConnected) only reads the first render, so a binding
+  // that arrives later (accepting a request, or the partner's write arriving
+  // through the change feed) left the panel stuck open on the connect form.
+  useEffect(() => {
+    setExpandedManage(!isConnected);
+  }, [isConnected]);
+
   useEffect(() => {
     if (!busyAction) {
       setShowSlowLoader(false);
