@@ -247,11 +247,35 @@ P6 五个功能页（profile / timeline / 五个 modal / auth-connection / 首�
 - 说明：Agent Window 在后台时 `document.visibilityState === 'hidden'`，CSS transition 不推进（`getAnimations()` 停在 `currentTime: 0`）。验收时用 `animation.finish()` 强制收尾再读计算样式，这不是产品缺陷。
 - `npx tsc --noEmit` TSC_EXIT=0；`npm run verify` → `VERIFICATION_COMPLETE steps=11 failed=0`。
 
-**worker 报备、尚未修的缺陷**
+**worker 报备的四个缺陷（已在 `5c9ca6f` 全部修完）**
 
-| 位置 | 问题 |
-| --- | --- |
-| `src/features/auth/Auth.tsx:410-411` | 「安全等级」是硬编码文案「高」，与账号实际状态无关 |
-| `src/features/connection/Connection.tsx:48` | `useState(!isConnected)` 只在挂载时取值，`isConnected` 后续变化不同步 |
-| `src/features/auth/Auth.tsx` | 全文件没有 `autoComplete`，系统不会提供短信验证码与密码管理器自动填充 |
-| `src/design/tokens.css` `.v2-input` | 没有 `:disabled` 样式 |
+| 位置 | 问题 | 修法 |
+| --- | --- | --- |
+| `src/features/auth/Auth.tsx` | 「安全等级 / 高」是硬编码文案。产品没有密码强度信号也没有二次验证，无从计算，这一行在告诉用户一个不存在的事实 | 换成事实行「登录方式 / 邮箱 + 密码」 |
+| `src/features/auth/Auth.tsx` | 十个凭据输入框全无 `name` / `autoComplete`，密码管理器与 iOS 钥匙串没有可用的键 | 登录 / 注册 / 重置三个流程补 email、current-password、new-password、one-time-code |
+| `src/features/connection/Connection.tsx:48` | `useState(!isConnected)` 只在挂载时取值；绑定稍后到达（接受请求，或伴侣经变更流写入）时面板会卡在绑定表单上 | 加 `useEffect` 随 `isConnected` 同步 |
+| `src/design/tokens.css` `.v2-input` | `:disabled` 继承正文色与焦点环，禁用态看着像可编辑却静默吞输入 | 调暗 + `not-allowed` + 去掉焦点环 |
+
+## 上线前置：必须先跑迁移，再发代码（`v2/rebuild`）
+
+这一条是硬门槛，顺序反了线上会直接挂。
+
+`backend/supabase/migration_20261212_couple_root.sql` 还没在生产执行过，而 v2 的读路径已经改成 couple 作用域：
+
+| 路由 | 文件 | 迁移未落地时的行为 |
+| --- | --- | --- |
+| `GET /api/memories` | `backend/src/routes/app/memories.js:80` | `resolveCouple` 找不到 `couples` 表 → 500，时光相册整页打不开 |
+| `GET /api/app/state` | `backend/src/routes/app/state.js:50` | 同上 → 500，应用首屏加载失败 |
+| `GET /api/wishes` | `backend/src/routes/app/wishes.js:38` | 同上 → 500 |
+| `GET /api/mood` | `backend/src/routes/app/mood.js:22` | 同上 → 500 |
+| `/api/capsules` 全部 | `backend/src/routes/app/capsules.js:80/104/169/215` | 同上 → 500 |
+| `GET /api/changes` | `backend/src/routes/app/changes.js:33-57` | 有 `isMissingSchemaError` 降级，回空流，不挂 |
+| `/api/presence` | `backend/src/routes/app/presence.js:43-72` | 有 `isMissingSchemaError` 降级，回空快照，不挂 |
+
+只有变更流和在线状态做了降级，五个主读路径没有 —— 所以正确顺序是：
+
+1. 先在生产执行 `migration_20261212_couple_root.sql`（两条日历 CHECK 约束是 `not valid`，不会因为历史脏行中止迁移）。
+2. 确认 `couples` / `couple_events` / `time_capsules` 三张表存在、`users.couple_id` 已回填。
+3. 再合并 `v2/rebuild` 并部署。
+
+迁移本身是幂等回填 + 触发器，不需要停机；但它**不可逆地**给五张共享表加了 `couple_id not null`，执行前请先备份。
