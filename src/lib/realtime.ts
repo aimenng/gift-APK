@@ -89,9 +89,14 @@ export const useChangeFeed = ({ tables, enabled = true, onEvents, onError }: Opt
       const epoch = epochRef.current;
 
       try {
-        const path =
-          seqRef.current === null ? '/changes' : `/changes?since=${seqRef.current}`;
-        const response = await apiGet<ChangesResponse>(path);
+        // Two literal call sites rather than one call with a computed path:
+        // scripts/check-api-contract.mjs only recognises a call whose first
+        // argument is a string literal, so a variable path looks like a route
+        // nobody calls and a route nobody calls fails CI.
+        const response =
+          seqRef.current === null
+            ? await apiGet<ChangesResponse>('/changes')
+            : await apiGet<ChangesResponse>(`/changes?since=${seqRef.current}`);
 
         if (cancelled || epochRef.current !== epoch) return;
 
@@ -165,21 +170,4 @@ export const useChangeFeed = ({ tables, enabled = true, onEvents, onError }: Opt
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [enabled]);
-};
-
-/**
- * Imperative handle for "I just wrote something, don't make me wait for the
- * next tick". Returns a nudge function bound to a feed instance.
- */
-export const createChangeFeedController = () => {
-  const listeners = new Set<() => void>();
-  return {
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    nudge: () => {
-      for (const listener of listeners) listener();
-    },
-  };
 };

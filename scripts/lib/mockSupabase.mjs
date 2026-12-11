@@ -17,10 +17,34 @@
  */
 
 import http from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 const RESERVED_PARAMS = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', 'columns', 'apikey']);
 const OBJECT_ACCEPT = 'application/vnd.pgrst.object+json';
+
+/**
+ * Tables the couple migration made couple_id NOT NULL on, and which column
+ * identifies the author. The mock has to reproduce the BEFORE INSERT trigger
+ * from migration_20261212_couple_root.sql, otherwise an integration test
+ * passes against a database that would reject the very same write in
+ * production — which is exactly how the NOT NULL change shipped broken.
+ */
+const COUPLE_SCOPED_TABLES = new Map([
+  ['memories', 'user_id'],
+  ['events', 'user_id'],
+  ['wishes', 'user_id'],
+  ['daily_mood_entries', 'user_id'],
+  ['thumbkiss_sessions', 'initiator_id'],
+  ['time_capsules', 'author_user_id'],
+]);
+
+/**
+ * Columns Postgres fills from a sequence. The change feed reads
+ * `couple_events.seq > since`, so without this every inserted event would have
+ * `seq: undefined` and the cursor would never advance — a test would then pass
+ * while the real client silently received nothing.
+ */
+const SERIAL_COLUMNS = new Map([['couple_events', 'seq']]);
 
 class MockPostgrestError extends Error {
   constructor(message) {
@@ -183,6 +207,56 @@ export const createMockSupabase = ({ tables = {}, clock = Date.now(), rpcHandler
     return store.get(name);
   };
 
+  // md5(...)::uuid in the migration. Only needs to be stable within the mock;
+  // it never crosses into real Postgres.
+  const md5Id = (text) => createHash('md5').update(text).digest('hex');
+
+  /**
+   * Mirrors fill_couple_id_from_author / _from_initiator: read the author's
+   * couple, and if they somehow have none, create the same deterministic id
+   * the backfill would have used and write it back. Reading users.couple_id
+   * afterwards means the backend's ensureCoupleForUser and this trigger
+   * converge on one tenant instead of racing to two.
+   */
+  const deriveCoupleId = (authorId) => {
+    if (!authorId) return null;
+    const users = table('users');
+    const user = users.find((row) => compare(row.id, authorId) === 0);
+    if (!user) return null;
+    if (user.couple_id) return user.couple_id;
+
+    const id = user.partner_id
+      ? md5Id([String(user.id), String(user.partner_id)].sort().join(':'))
+      : md5Id(`solo:${user.id}`);
+
+    const couples = table('couples');
+    if (!couples.some((row) => compare(row.id, id) === 0)) {
+      const now = nextTimestamp();
+      couples.push({
+        id,
+        start_date: '2021-10-12',
+        status: 'dating',
+        cover_image: null,
+        created_at: now,
+        updated_at: now,
+      });
+    }
+    user.couple_id = id;
+    return id;
+  };
+
+  /** NOT NULL on couple_id: a row that still has none is a real 23502. */
+  const assertCoupleId = (name, row) => {
+    if (!COUPLE_SCOPED_TABLES.has(name)) return null;
+    if (row.couple_id) return null;
+    return {
+      code: '23502',
+      message: `null value in column "couple_id" of relation "${name}" violates not-null constraint`,
+      details: `Failing row contains (${Object.values(row).join(', ')}).`,
+      hint: null,
+    };
+  };
+
   const respond = (res, status, body, extraHeaders = {}) => {
     const headers = { 'Content-Type': 'application/json', ...extraHeaders };
     if (body === undefined) {
@@ -292,15 +366,44 @@ export const createMockSupabase = ({ tables = {}, clock = Date.now(), rpcHandler
             ...entry,
           };
 
+          const serialColumn = SERIAL_COLUMNS.get(name);
+          if (serialColumn && row[serialColumn] === undefined) {
+            const highest = rows.reduce(
+              (max, candidate) => Math.max(max, Number(candidate[serialColumn]) || 0),
+              0
+            );
+            row[serialColumn] = highest + 1;
+          }
+
           const existingIndex =
             wantsMergeDuplicates(request) && conflictColumns.length > 0
               ? rows.findIndex((candidate) => conflictColumns.every((column) => compare(candidate[column], row[column]) === 0))
               : -1;
 
           if (existingIndex >= 0) {
-            rows[existingIndex] = { ...rows[existingIndex], ...row, id: rows[existingIndex].id, updated_at: now };
-            written.push({ ...rows[existingIndex] });
+            // Upsert that hit a conflict runs the UPDATE path in Postgres, where
+            // the trigger only rescues a null and never re-derives.
+            const previous = rows[existingIndex];
+            const merged = { ...previous, ...row, id: previous.id, updated_at: now };
+            if (COUPLE_SCOPED_TABLES.has(name) && !merged.couple_id) {
+              merged.couple_id = previous.couple_id ?? null;
+            }
+            const violation = assertCoupleId(name, merged);
+            if (violation) {
+              respond(response, 400, violation);
+              return;
+            }
+            rows[existingIndex] = merged;
+            written.push({ ...merged });
           } else {
+            if (COUPLE_SCOPED_TABLES.has(name) && !row.couple_id) {
+              row.couple_id = deriveCoupleId(row[COUPLE_SCOPED_TABLES.get(name)] ?? null);
+            }
+            const violation = assertCoupleId(name, row);
+            if (violation) {
+              respond(response, 400, violation);
+              return;
+            }
             rows.push(row);
             written.push({ ...row });
           }
@@ -329,11 +432,21 @@ export const createMockSupabase = ({ tables = {}, clock = Date.now(), rpcHandler
       if (method === 'PATCH') {
         const patch = body && typeof body === 'object' ? body : {};
         const updated = [];
-        rows.forEach((row, index) => {
-          if (!predicate(row)) return;
-          rows[index] = { ...row, ...patch };
-          updated.push({ ...rows[index] });
-        });
+        for (let index = 0; index < rows.length; index += 1) {
+          const row = rows[index];
+          if (!predicate(row)) continue;
+          const next = { ...row, ...patch };
+          if (COUPLE_SCOPED_TABLES.has(name) && !next.couple_id) {
+            next.couple_id = row.couple_id ?? null;
+          }
+          const violation = assertCoupleId(name, next);
+          if (violation) {
+            respond(response, 400, violation);
+            return;
+          }
+          rows[index] = next;
+          updated.push({ ...next });
+        }
         if (wantsRepresentation(request) || String(request.headers.accept || '').includes(OBJECT_ACCEPT)) {
           shape(response, request, updated);
           return;
@@ -343,11 +456,17 @@ export const createMockSupabase = ({ tables = {}, clock = Date.now(), rpcHandler
       }
 
       if (method === 'DELETE') {
+        const removedRows = rows.filter((row) => predicate(row));
         const remaining = rows.filter((row) => !predicate(row));
-        const removed = rows.length - remaining.length;
+        const removed = removedRows.length;
         store.set(name, remaining);
-        if (wantsRepresentation(request)) {
-          respond(response, 200, []);
+        // PostgREST 语义：带 return=representation / object accept 时回被删掉的行；
+        // 删 0 行又要 object 时是 406 PGRST116（supabase-js 的 maybeSingle 把它变成
+        // data:null，路由的 `if (!data) 404` 才成立）。
+        // 原来这里一律 respond(200, [])：[] 是 truthy，越权删除在测试里永远是 204，
+        // 权限断言全部假绿——这正是 capsules DELETE 越权能被放过去的原因。
+        if (wantsRepresentation(request) || String(request.headers.accept || '').includes(OBJECT_ACCEPT)) {
+          shape(response, request, removedRows);
           return;
         }
         respond(response, 204, undefined, { 'Content-Range': `*/${removed}` });

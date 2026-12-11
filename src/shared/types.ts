@@ -121,3 +121,27 @@ export interface ThumbkissSession {
   createdAt: string;
   expiresAt: string;
 }
+
+// ─── Time Capsule ────────────────────────────────────────────
+/**
+ * A capsule is locked until `unlockAt`. While locked the server withholds
+ * `content` and `image` entirely — they arrive as null, so a locked capsule
+ * cannot be peeked at from the network tab either.
+ */
+export interface TimeCapsule {
+  id: string;
+  coupleId: string;
+  authorId: string;
+  authorName?: string | null;
+  authorAvatar?: string | null;
+  title: string;
+  unlockAt: string; // YYYY-MM-DD, Asia/Shanghai
+  daysRemaining: number;
+  openedAt?: string | null;
+  unlocked: boolean;
+  /** null while locked. */
+  content: string | null;
+  /** null while locked, or when the capsule has no photo. */
+  image: string | null;
+  createdAt: string;
+}

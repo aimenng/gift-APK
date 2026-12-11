@@ -153,7 +153,14 @@ export const normalizeDateOnlyString = (value) => {
  * 走这里，解析不出来就干净地回 400。
  */
 export const parseStrictDateOnlyString = (value) => {
-  const normalized = normalizeDateOnlyString(value);
+  const raw = String(value ?? '').trim();
+  // 形状先卡死。normalizeDateOnlyString 的正则是前缀匹配（结尾没有 $），
+  // "2026-12-22T00:00:00Z" 会被它悄悄截成 "2026-12-22"，后面那两道校验全都
+  // 拦不住——调用方按契约只该传 YYYY-MM-DD，尾部带时间戳说明客户端把别的字段
+  // 写进来了，静默截断等于把错误参数当合法输入收下，还让"库里存的值"和
+  // "请求里写的值"对不上。允许的宽松度只有分隔符和补零：2026/1/2 仍然合法。
+  if (!/^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(raw)) return '';
+  const normalized = normalizeDateOnlyString(raw);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) return '';
   const parsed = new Date(`${normalized}T00:00:00.000Z`);
   if (Number.isNaN(parsed.getTime())) return '';
@@ -377,6 +384,80 @@ export const loadEventsByUsers = async (userIds) => {
     .from('events')
     .select('*')
     .in('user_id', ids)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data || [];
+};
+
+// ─── 2.0: couple-scoped reads ───────────────────────────────────────────────
+// The user_id variants above stitch the pair at read time and are what 1.0
+// did; they stay until every route is converted. New code reads by couple_id,
+// which is the tenant boundary the migration established. Both return the same
+// rows once the migration has backfilled couple_id, so converting a route is
+// a pure refactor and not a behaviour change — keep the ordering identical
+// (created_at desc, id desc) for that reason.
+export const loadMemoriesByCouple = async (coupleId, pagination, options = {}) => {
+  const includeCount = options.includeCount !== false;
+  if (!coupleId) {
+    return {
+      rows: [],
+      pagination: buildPaginationMeta(1, config.memoryPageDefaultLimit, 0),
+    };
+  }
+
+  if (pagination?.enabled) {
+    const query = (includeCount
+      ? supabase.from('memories').select('*', { count: 'exact' })
+      : supabase.from('memories').select('*'))
+      .eq('couple_id', coupleId)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(pagination.from, pagination.to);
+    const { data, error, count } = await query;
+    if (error) throw error;
+    const rows = data || [];
+    const paginationMeta = includeCount
+      ? buildPaginationMeta(pagination.page, pagination.limit, count ?? rows.length)
+      : buildPaginationMetaWithoutCount(pagination.page, pagination.limit, rows.length);
+    return {
+      rows,
+      pagination: paginationMeta,
+    };
+  }
+
+  const { data, error } = await supabase
+    .from('memories')
+    .select('*')
+    .eq('couple_id', coupleId)
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false });
+  if (error) throw error;
+
+  const rows = data || [];
+  return {
+    rows,
+    pagination: buildPaginationMeta(1, rows.length || config.memoryPageDefaultLimit, rows.length),
+  };
+};
+
+export const loadYearStatsByCouple = async (coupleId) => {
+  if (!coupleId) return [];
+  const { data, error } = await supabase
+    .from('memories')
+    .select('id,date')
+    .eq('couple_id', coupleId)
+    .order('date', { ascending: false })
+    .order('id', { ascending: false });
+  if (error) throw error;
+  return computeYearStats(data || []);
+};
+
+export const loadEventsByCouple = async (coupleId) => {
+  if (!coupleId) return [];
+  const { data, error } = await supabase
+    .from('events')
+    .select('*')
+    .eq('couple_id', coupleId)
     .order('created_at', { ascending: false });
   if (error) throw error;
   return data || [];

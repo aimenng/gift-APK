@@ -90,6 +90,23 @@ export const readCouple = async (coupleId) => {
 };
 
 /**
+ * Everyone in the couple, read from the tenant itself.
+ *
+ * users.partner_id is a 1.0 leftover that can be stale for one side after an
+ * unbind or a failed merge; couple_id is the column the migration backfilled
+ * and the triggers keep filled, so it is the only one worth trusting here.
+ */
+export const loadCoupleMemberIds = async (coupleId) => {
+  if (!coupleId) return [];
+  const { data, error } = await supabase
+    .from('users')
+    .select('id')
+    .eq('couple_id', coupleId);
+  if (error) throw error;
+  return (data || []).map((row) => row.id).filter(Boolean);
+};
+
+/**
  * Merge the invitee's couple into the inviter's when two accounts bind.
  * Everything the invitee already recorded moves with them, so nothing they
  * wrote before binding is lost.

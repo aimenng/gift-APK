@@ -8,6 +8,12 @@ import { createMockSupabase } from './lib/mockSupabase.mjs';
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 const C = '33333333-3333-4333-8333-333333333333';
+// migration_20261212_couple_root.sql backfills one couple per bound pair and
+// one couple of one per unbound user. Reads are couple-scoped now, so a
+// fixture without these would make "partners see shared wishes" pass by
+// returning an empty list for everyone.
+const COUPLE_AB = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+const COUPLE_C = 'cccccccc-3333-4333-8333-cccccccccccc';
 const ids = {
   wishA: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   wishB: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
@@ -16,18 +22,28 @@ const ids = {
 
 const mock = createMockSupabase({
   tables: {
+    couples: [COUPLE_AB, COUPLE_C].map((id) => ({
+      id,
+      start_date: '2021-10-12',
+      status: 'dating',
+      cover_image: null,
+      created_at: '2026-12-01T00:00:00.000Z',
+      updated_at: '2026-12-01T00:00:00.000Z',
+    })),
     users: [A, B, C].map((id, i) => ({
       id,
       name: `Test ${i}`,
       email: `user-${i}@example.com`,
       token_version: 0,
       partner_id: i === 0 ? B : i === 1 ? A : null,
+      couple_id: i === 2 ? COUPLE_C : COUPLE_AB,
     })),
     user_settings: [A, B, C].map((id) => ({ user_id: id, fuzzy_health_mode: false })),
     wishes: [
       {
         id: ids.wishA,
         user_id: A,
+        couple_id: COUPLE_AB,
         title: '去看一次海',
         link: 'https://example.com/sea',
         completed: false,
@@ -37,6 +53,7 @@ const mock = createMockSupabase({
       {
         id: ids.wishB,
         user_id: B,
+        couple_id: COUPLE_AB,
         title: '一起学做可颂',
         link: null,
         completed: false,

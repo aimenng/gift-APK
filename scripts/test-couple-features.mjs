@@ -30,9 +30,34 @@ const JWT_SECRET = 'integration-test-secret-not-a-real-one-0123456789';
 const USER_A = '11111111-1111-4111-8111-111111111111';
 const USER_B = '22222222-2222-4222-8222-222222222222';
 const USER_C = '33333333-3333-4333-8333-333333333333';
+// What migration_20261212_couple_root.sql backfills: one couple per bound
+// pair, one couple of one per unbound user. Seeding these explicitly is the
+// point — resolveCouple falls back to ensureCoupleForUser, which would hand A
+// and B two different random tenants and quietly turn every "A sees B's rows"
+// assertion into a lie.
+const COUPLE_AB = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+const COUPLE_C = 'cccccccc-3333-4333-8333-cccccccccccc';
 
 const mock = createMockSupabase({
   tables: {
+    couples: [
+      {
+        id: COUPLE_AB,
+        start_date: '2021-10-12',
+        status: 'dating',
+        cover_image: null,
+        created_at: '2026-01-01T00:00:00.000Z',
+        updated_at: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        id: COUPLE_C,
+        start_date: '2021-10-12',
+        status: 'dating',
+        cover_image: null,
+        created_at: '2026-01-01T00:00:00.000Z',
+        updated_at: '2026-01-01T00:00:00.000Z',
+      },
+    ],
     users: [
       {
         id: USER_A,
@@ -41,6 +66,7 @@ const mock = createMockSupabase({
         avatar: null,
         gender: 'female',
         partner_id: USER_B,
+        couple_id: COUPLE_AB,
         token_version: 0,
         created_at: '2026-01-01T00:00:00.000Z',
         updated_at: '2026-01-01T00:00:00.000Z',
@@ -52,6 +78,7 @@ const mock = createMockSupabase({
         avatar: null,
         gender: 'male',
         partner_id: USER_A,
+        couple_id: COUPLE_AB,
         token_version: 0,
         created_at: '2026-01-01T00:00:00.000Z',
         updated_at: '2026-01-01T00:00:00.000Z',
@@ -63,6 +90,7 @@ const mock = createMockSupabase({
         avatar: null,
         gender: 'other',
         partner_id: null,
+        couple_id: COUPLE_C,
         token_version: 0,
         created_at: '2026-01-01T00:00:00.000Z',
         updated_at: '2026-01-01T00:00:00.000Z',

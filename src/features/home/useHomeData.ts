@@ -2,24 +2,32 @@
  * Home screen data.
  *
  * The big three (memories / events / settings) already live in AppContext and
- * are reused as-is. Wishes, moods and the pending thumbkiss are small enough to
- * fetch here, and all three are refreshed by the change feed rather than by a
- * timer — see src/lib/realtime.ts.
+ * are reused as-is. Wishes, moods, the pending thumbkiss and the capsule
+ * summary are small enough to fetch here, and all four are refreshed by the
+ * change feed rather than by a timer — see src/lib/realtime.ts.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiGet } from '@/shared/utils/apiClient';
 import { useChangeFeed, type ChangeEvent } from '@/lib/realtime';
 import { useApp } from '@/app/AppDataContext';
-import type { DailyMood, ThumbkissSession, Wish } from '@/shared/types';
+import type { DailyMood, ThumbkissSession, TimeCapsule, Wish } from '@/shared/types';
 import { getNow } from '@/shared/utils/timeService';
 
-const HOME_TABLES = ['memories', 'events', 'wishes', 'daily_mood_entries', 'thumbkiss_sessions'];
+const HOME_TABLES = [
+  'memories',
+  'events',
+  'wishes',
+  'daily_mood_entries',
+  'thumbkiss_sessions',
+  'time_capsules',
+];
 
 export const useHomeData = () => {
   const app = useApp();
   const [wishes, setWishes] = useState<Wish[]>([]);
   const [moods, setMoods] = useState<DailyMood[]>([]);
   const [pendingKiss, setPendingKiss] = useState<ThumbkissSession | null>(null);
+  const [capsules, setCapsules] = useState<TimeCapsule[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
@@ -33,11 +41,15 @@ export const useHomeData = () => {
 
   const load = useCallback(async () => {
     try {
-      const [wishResult, moodResult, kissResult] = await Promise.all([
+      const [wishResult, moodResult, kissResult, capsuleResult] = await Promise.all([
         apiGet<{ wishes: Wish[] }>('/wishes').catch(() => ({ wishes: [] as Wish[] })),
         apiGet<{ entries: DailyMood[] }>('/mood').catch(() => ({ entries: [] as DailyMood[] })),
         apiGet<{ session: ThumbkissSession | null }>('/thumbkiss/pending').catch(() => ({
           session: null,
+        })),
+        apiGet<{ today: string; capsules: TimeCapsule[] }>('/capsules').catch(() => ({
+          today: '',
+          capsules: [] as TimeCapsule[],
         })),
       ]);
 
@@ -45,6 +57,7 @@ export const useHomeData = () => {
       setWishes(wishResult.wishes ?? []);
       setMoods(moodResult.entries ?? []);
       setPendingKiss(kissResult.session ?? null);
+      setCapsules(capsuleResult.capsules ?? []);
       setError(null);
     } catch (loadError) {
       if (!mountedRef.current) return;
@@ -95,6 +108,17 @@ export const useHomeData = () => {
 
   const latestMemory = app.memories[0] ?? null;
 
+  const capsuleSummary = useMemo(() => {
+    const locked = capsules.filter((capsule) => !capsule.unlocked);
+    const ready = capsules.length - locked.length;
+    // The server already computes daysRemaining against Shanghai time; the
+    // client must not recompute it against the phone's zone.
+    const nearestDays = locked.length
+      ? Math.min(...locked.map((capsule) => capsule.daysRemaining))
+      : null;
+    return { total: capsules.length, locked: locked.length, ready, nearestDays };
+  }, [capsules]);
+
   return {
     loading,
     error,
@@ -107,6 +131,7 @@ export const useHomeData = () => {
     todayMoods,
     wishProgress,
     pendingKiss,
+    capsuleSummary,
     isConnected: app.isConnected,
   };
 };

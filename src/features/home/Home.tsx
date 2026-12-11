@@ -1,7 +1,7 @@
 /**
  * Home — the bento screen.
  *
- * Six tiles, one tap each, no scrolling required on a 390×844 phone. Every tile
+ * Seven tiles, one tap each, no scrolling required on a 390×844 phone. Every tile
  * is a read-only summary that opens the full feature; the home screen never
  * hosts a form. See DESIGN.md §5.1 for the grid and PLAN.md §2.1 for why the
  * memory wall moved one level down.
@@ -16,9 +16,11 @@ import { NextDate } from './widgets/NextDate';
 import { MoodToday } from './widgets/MoodToday';
 import { WishProgress } from './widgets/WishProgress';
 import { ThumbkissWidget } from './widgets/ThumbkissWidget';
+import { CapsuleWidget } from './widgets/CapsuleWidget';
 import { WishListModal } from '@/features/wishes/WishListModal';
 import { DailyMoodModal } from '@/features/mood/DailyMoodModal';
 import { ThumbkissModal } from '@/features/thumbkiss/ThumbkissModal';
+import { CapsuleModal } from '@/features/capsule/CapsuleModal';
 
 interface HomeProps {
   onOpenWall: () => void;
@@ -29,7 +31,9 @@ interface HomeProps {
 export const HomePage = ({ onOpenWall, onOpenAnniversary, onOpenProfile }: HomeProps) => {
   const { currentUser, partner } = useAuth();
   const data = useHomeData();
-  const [openModal, setOpenModal] = useState<'wishes' | 'mood' | 'thumbkiss' | null>(null);
+  const [openModal, setOpenModal] = useState<'wishes' | 'mood' | 'thumbkiss' | 'capsule' | null>(
+    null
+  );
 
   return (
     <MotionConfig reducedMotion="user">
@@ -66,12 +70,17 @@ export const HomePage = ({ onOpenWall, onOpenAnniversary, onOpenProfile }: HomeP
             isConnected={data.isConnected}
             onOpen={() => setOpenModal('thumbkiss')}
           />
+          <CapsuleWidget
+            summary={data.capsuleSummary}
+            onOpen={() => setOpenModal('capsule')}
+          />
         </div>
       </div>
 
       <WishListModal isOpen={openModal === 'wishes'} onClose={() => setOpenModal(null)} />
       <DailyMoodModal isOpen={openModal === 'mood'} onClose={() => setOpenModal(null)} />
       <ThumbkissModal isOpen={openModal === 'thumbkiss'} onClose={() => setOpenModal(null)} />
+      <CapsuleModal isOpen={openModal === 'capsule'} onClose={() => setOpenModal(null)} />
     </MotionConfig>
   );
 };

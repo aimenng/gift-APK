@@ -5,12 +5,12 @@ import { redactMoodEntry } from '../../privacy.js';
 import { supabase } from '../../supabaseClient.js';
 import { buildHttpError, todayInShanghai, withAsync } from '../../helpers.js';
 import {
-  buildSharedUserIds,
   loadFuzzyHealthFlags,
   loadUserMapByIds,
   mapDailyMood,
 } from '../../services/appServices.js';
 import { notifyChangeSoon } from '../../notify.js';
+import { loadCoupleMemberIds, resolveCouple } from '../../couple.js';
 import { moodDateSchema, moodUpsertSchema } from '../../../../shared/contracts/mood.js';
 
 const router = Router();
@@ -19,25 +19,20 @@ router.get(
   '/mood',
   requireAuth,
   withAsync(async (req, res) => {
-    const { data: user, error: userError } = await supabase
-      .from('users')
-      .select('id,partner_id')
-      .eq('id', req.userId)
-      .single();
-    if (userError) throw userError;
+    const { coupleId } = await resolveCouple(req.userId);
+    const memberIds = await loadCoupleMemberIds(coupleId);
 
-    const sharedIds = buildSharedUserIds(user);
     const { data: rows, error } = await supabase
       .from('daily_mood_entries')
       .select('*')
-      .in('user_id', sharedIds)
+      .eq('couple_id', coupleId)
       .order('entry_date', { ascending: false })
       .limit(90);
     if (error) throw error;
 
     const [authorMap, fuzzyFlags] = await Promise.all([
-      loadUserMapByIds(sharedIds),
-      loadFuzzyHealthFlags(sharedIds),
+      loadUserMapByIds(memberIds),
+      loadFuzzyHealthFlags(memberIds),
     ]);
 
     const entries = (rows || []).map((r) =>

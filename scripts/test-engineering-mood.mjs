@@ -8,6 +8,11 @@ import { createMockSupabase } from './lib/mockSupabase.mjs';
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 const C = '33333333-3333-4333-8333-333333333333';
+// migration_20261212_couple_root.sql backfills one couple per bound pair and
+// one couple of one per unbound user. Reads are couple-scoped now, so without
+// these the partner-visibility assertions would pass on an empty list.
+const COUPLE_AB = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+const COUPLE_C = 'cccccccc-3333-4333-8333-cccccccccccc';
 const ids = {
   moodA: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   moodB: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
@@ -15,12 +20,21 @@ const ids = {
 
 const mock = createMockSupabase({
   tables: {
+    couples: [COUPLE_AB, COUPLE_C].map((id) => ({
+      id,
+      start_date: '2021-10-12',
+      status: 'dating',
+      cover_image: null,
+      created_at: '2026-12-01T00:00:00.000Z',
+      updated_at: '2026-12-01T00:00:00.000Z',
+    })),
     users: [A, B, C].map((id, i) => ({
       id,
       name: `Test ${i}`,
       email: `user-${i}@example.com`,
       token_version: 0,
       partner_id: i === 0 ? B : i === 1 ? A : null,
+      couple_id: i === 2 ? COUPLE_C : COUPLE_AB,
     })),
     user_settings: [
       { user_id: A, fuzzy_health_mode: false },
@@ -31,6 +45,7 @@ const mock = createMockSupabase({
       {
         id: ids.moodA,
         user_id: A,
+        couple_id: COUPLE_AB,
         mood: 'happy',
         note: '一起散步',
         entry_date: '2026-12-01',
@@ -40,6 +55,7 @@ const mock = createMockSupabase({
       {
         id: ids.moodB,
         user_id: B,
+        couple_id: COUPLE_AB,
         mood: 'sad',
         note: '今天有点累',
         entry_date: '2026-12-01',

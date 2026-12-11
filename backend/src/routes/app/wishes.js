@@ -4,8 +4,9 @@ import { requireAuth } from '../../auth.js';
 import { fetchLinkPreview } from '../../linkPreview.js';
 import { supabase } from '../../supabaseClient.js';
 import { buildHttpError, nowIso, withAsync } from '../../helpers.js';
-import { buildSharedUserIds, loadUserMapByIds, mapWish } from '../../services/appServices.js';
+import { loadUserMapByIds, mapWish } from '../../services/appServices.js';
 import { notifyChangeSoon } from '../../notify.js';
+import { loadCoupleMemberIds, resolveCouple } from '../../couple.js';
 import {
   WISH_LINK_MAX_LENGTH,
   wishCreateSchema,
@@ -34,23 +35,16 @@ router.get(
   '/wishes',
   requireAuth,
   withAsync(async (req, res) => {
-    const { data: user, error: userError } = await supabase
-      .from('users')
-      .select('id,partner_id')
-      .eq('id', req.userId)
-      .single();
-    if (userError) throw userError;
-
-    const sharedIds = buildSharedUserIds(user);
+    const { coupleId } = await resolveCouple(req.userId);
     const { data: rows, error } = await supabase
       .from('wishes')
       .select('*')
-      .in('user_id', sharedIds)
+      .eq('couple_id', coupleId)
       .order('completed', { ascending: true })
       .order('created_at', { ascending: false });
     if (error) throw error;
 
-    const authorMap = await loadUserMapByIds(sharedIds);
+    const authorMap = await loadUserMapByIds(await loadCoupleMemberIds(coupleId));
     const wishes = (rows || []).map((r) => mapWish(r, authorMap));
     return res.json({ wishes });
   })
@@ -102,25 +96,19 @@ router.patch(
     };
 
     // Allow either partner to toggle completed (shared list)
-    const { data: user, error: userError } = await supabase
-      .from('users')
-      .select('id,partner_id')
-      .eq('id', req.userId)
-      .single();
-    if (userError) throw userError;
-    const sharedIds = buildSharedUserIds(user);
+    const { coupleId } = await resolveCouple(req.userId);
 
     const { data, error } = await supabase
       .from('wishes')
       .update(patch)
       .eq('id', req.params.id)
-      .in('user_id', sharedIds)
+      .eq('couple_id', coupleId)
       .select('*')
       .maybeSingle();
     if (error) throw error;
     if (!data) throw buildHttpError(404, '愿望不存在');
 
-    const authorMap = await loadUserMapByIds(sharedIds);
+    const authorMap = await loadUserMapByIds(await loadCoupleMemberIds(coupleId));
     notifyChangeSoon({
       userId: req.userId,
       table: 'wishes',
