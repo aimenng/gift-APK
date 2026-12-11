@@ -638,6 +638,32 @@ button:active, [role="button"]:active {
   animation: slide-up 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
 }
 
+/* LoveTimer digit tick. The old `animate-slide-up` travelled a full 100% from below,
+   so inside the `overflow-hidden` cell the digit was invisible for the first third of
+   every tick and looked like a clipped number whenever a frame landed mid-flight.
+   This one only travels 38%, so the digit stays readable the whole way. */
+@keyframes love-timer-tick {
+  0% {
+    transform: translateY(38%);
+    opacity: 0.25;
+  }
+
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.love-timer-tick {
+  animation: love-timer-tick 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .love-timer-tick {
+    animation: none !important;
+  }
+}
+
 @keyframes scale-up {
   from {
     opacity: 0;
@@ -2184,6 +2210,179 @@ button:active, [role="button"]:active {
 
 .focus-timer-shell {
   isolation: isolate;
+}
+
+/* ── Focus page surface: colours resolve through CSS variables so a live
+      `dark` class flip repaints without waiting for a React re-render. ── */
+.focus-page {
+  --focus-text: #2f3a24;
+  --focus-text-2: #65724f;
+  --focus-card: rgba(255, 255, 255, 0.72);
+  --focus-border: rgba(125, 145, 88, 0.28);
+  --focus-hi: rgba(255, 255, 255, 0.9);
+  --focus-lo: rgba(125, 145, 88, 0.16);
+  background-color: var(--focus-bg-light);
+  color: var(--focus-text);
+}
+
+.dark .focus-page:not(.focus-page-sci) {
+  --focus-text: #e5e3df;
+  --focus-text-2: #a8a6a2;
+  --focus-card: rgba(255, 255, 255, 0.07);
+  --focus-border: rgba(159, 184, 122, 0.32);
+  --focus-hi: rgba(255, 255, 255, 0.12);
+  --focus-lo: rgba(0, 0, 0, 0.35);
+  background-color: var(--focus-bg-dark);
+}
+
+.focus-page-sci {
+  --focus-text: #ffffff;
+  --focus-text-2: rgba(255, 255, 255, 0.72);
+  --focus-card: rgba(255, 255, 255, 0.1);
+  --focus-border: rgba(255, 255, 255, 0.22);
+  --focus-hi: rgba(255, 255, 255, 0.16);
+  --focus-lo: rgba(0, 0, 0, 0.4);
+  background-color: var(--focus-bg-light);
+  color: #ffffff;
+}
+
+/* ── Ambient light: three slow theme-coloured blobs behind the dial ── */
+.focus-ambient {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.focus-ambient-blob {
+  position: absolute;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--focus-accent) 42%, transparent) 0%,
+    color-mix(in srgb, var(--focus-accent) 14%, transparent) 48%,
+    transparent 72%
+  );
+  filter: blur(42px);
+  opacity: 0.55;
+  will-change: transform;
+}
+
+.focus-page-sci .focus-ambient-blob {
+  opacity: 0.75;
+}
+
+.focus-ambient-a {
+  width: 21rem;
+  height: 21rem;
+  top: -7rem;
+  left: -8rem;
+  animation: focus-ambient-a 19s ease-in-out infinite alternate;
+}
+
+.focus-ambient-b {
+  width: 17rem;
+  height: 17rem;
+  top: 34%;
+  right: -7rem;
+  animation: focus-ambient-b 23s ease-in-out infinite alternate;
+}
+
+.focus-ambient-c {
+  width: 19rem;
+  height: 19rem;
+  bottom: -8rem;
+  left: 18%;
+  animation: focus-ambient-c 27s ease-in-out infinite alternate;
+}
+
+@keyframes focus-ambient-a {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(3.5rem, 2.5rem, 0) scale(1.14);
+  }
+}
+
+@keyframes focus-ambient-b {
+  from {
+    transform: translate3d(0, 0, 0) scale(1.06);
+  }
+  to {
+    transform: translate3d(-3rem, -2.75rem, 0) scale(0.94);
+  }
+}
+
+@keyframes focus-ambient-c {
+  from {
+    transform: translate3d(0, 0, 0) scale(0.95);
+  }
+  to {
+    transform: translate3d(2.25rem, -2rem, 0) scale(1.1);
+  }
+}
+
+/* ── Dial face: layered light + shadow instead of a flat disc ── */
+.focus-timer-face {
+  box-shadow:
+    0 26px 54px -22px color-mix(in srgb, var(--focus-accent) 55%, transparent),
+    0 6px 18px -10px var(--focus-lo),
+    0 1px 0 0 var(--focus-hi) inset,
+    0 -16px 30px -20px var(--focus-lo) inset;
+}
+
+/* ── Glass surfaces used by the stat / hint / mode cards ── */
+.focus-card {
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  box-shadow:
+    0 10px 26px -16px var(--focus-lo),
+    0 1px 0 0 var(--focus-hi) inset;
+}
+
+.focus-start-btn {
+  box-shadow:
+    0 14px 30px -12px color-mix(in srgb, var(--focus-accent) 70%, transparent),
+    0 1px 0 0 rgba(255, 255, 255, 0.28) inset;
+}
+
+.focus-timer-ticks line {
+  stroke: var(--focus-text-2);
+  stroke-linecap: round;
+  opacity: 0.22;
+}
+.focus-timer-ticks line.focus-tick-major {
+  opacity: 0.42;
+}
+
+.focus-timer-arc {
+  transition: stroke-dashoffset 0.92s linear;
+  filter: drop-shadow(0 2px 5px color-mix(in srgb, var(--focus-accent) 38%, transparent));
+}
+
+.focus-timer-arc-idle {
+  transition: stroke-dashoffset 0.32s ease;
+}
+
+.focus-timer-arc-active {
+  filter: drop-shadow(0 0 11px color-mix(in srgb, var(--focus-accent) 62%, transparent));
+}
+
+/* Near the end of a countdown the arc starts to breathe. */
+.focus-timer-arc-ending {
+  animation: focus-arc-ending 1.6s ease-in-out infinite;
+}
+
+@keyframes focus-arc-ending {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.62;
+  }
 }
 
 .focus-timer-orbit {

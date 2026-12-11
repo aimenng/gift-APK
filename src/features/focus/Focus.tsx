@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Settings, Play, Pause, RotateCcw, Timer, Clock, Zap, Target, Flame, Sparkles } from 'lucide-react';
 import { COLOR_THEMES } from '@/features/focus/constants';
-import { FocusExperience } from '@/features/focus/FocusExperience';
+import { TimerDisplay } from '@/features/focus/TimerDisplay';
+import { SettingsPanel } from '@/features/focus/SettingsPanel';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiPatch } from '@/shared/utils/apiClient';
 import { flushPendingFocusSessions, queueFocusSession } from '@/features/focus/focusPendingSessions';
@@ -120,6 +122,8 @@ export const FocusPage: React.FC = () => {
   const [stats, setStats] = useState<TimerStats>(EMPTY_STATS);
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsError, setStatsError] = useState('');
+  // Informational notices (e.g. "saved locally, will retry") must not render as errors.
+  const [statsNotice, setStatsNotice] = useState('');
 
   const [tickNow, setTickNow] = useState(Date.now());
   const [showCelebrate, setShowCelebrate] = useState(false);
@@ -135,19 +139,12 @@ export const FocusPage: React.FC = () => {
   const isSciTheme = ['neon_cyan', 'electric', 'plasma', 'matrix', 'aurora', 'fire', 'galaxy'].includes(
     colorTheme.id
   );
-  // Soft themes derive their canvas from the app's live theme variables. Reading
-  // document.classList once here would leave the old inline background in place
-  // when ThemeToggle flips .dark without a React render.
-  const currentBg = isSciTheme
-    ? colorTheme.pageBg
-    : `color-mix(in srgb, ${colorTheme.primary} 5%, var(--eye-bg-primary))`;
-  // Use explicit light-theme colors to avoid blank/low-contrast rendering on some webviews.
-  const textColor = isSciTheme ? '#ffffff' : 'var(--eye-text-primary)';
-  const textSecondary = isSciTheme ? 'rgba(255,255,255,0.72)' : 'var(--eye-text-secondary)';
-  const cardBg = isSciTheme
-    ? 'rgba(255,255,255,0.1)'
-    : 'color-mix(in srgb, var(--eye-bg-primary) 76%, transparent)';
-  const borderColor = isSciTheme ? 'rgba(255,255,255,0.22)' : 'var(--eye-border)';
+  // Colours resolve through CSS variables (.focus-page / .dark) so flipping the
+  // theme class repaints immediately instead of waiting for a React re-render.
+  const textColor = 'var(--focus-text)';
+  const textSecondary = 'var(--focus-text-2)';
+  const cardBg = 'var(--focus-card)';
+  const borderColor = 'var(--focus-border)';
 
   const liveCurrentSeconds = useMemo(
     () => computeLiveCurrentSeconds(timerState, tickNow),
@@ -340,6 +337,7 @@ export const FocusPage: React.FC = () => {
         setStats(normalizeStats(result.stats));
         updateFocusStatsCache(currentUser.id, result.stats);
         setStatsError('');
+        setStatsNotice('');
       } catch (error: any) {
         console.error('Failed to sync focus stats:', error);
         // The timer state has already been cleared locally, so without a retry queue these
@@ -350,8 +348,10 @@ export const FocusPage: React.FC = () => {
           !Number.isFinite(status) || status === 0 || status === 408 || status >= 500;
         if (mayNotHaveLanded) {
           queueFocusSession(currentUser.id, sessionMinutes);
-          setStatsError('本次专注已保存，将在网络恢复后自动补报');
+          setStatsError('');
+          setStatsNotice('本次专注已保存，将在网络恢复后自动补报');
         } else {
+          setStatsNotice('');
           setStatsError(mapFocusStatsErrorMessage(error, '同步专注统计失败'));
         }
       }
@@ -460,36 +460,263 @@ export const FocusPage: React.FC = () => {
   };
 
   return (
-    <FocusExperience
-      currentBg={currentBg}
-      textColor={textColor}
-      textSecondary={textSecondary}
-      cardBg={cardBg}
-      borderColor={borderColor}
-      isSciTheme={isSciTheme}
-      colorTheme={colorTheme}
-      timerState={timerState}
-      formattedTime={formattedTime}
-      progress={progress}
-      clockStyle={clockStyle}
-      stats={stats}
-      statsLoading={statsLoading}
-      statsError={statsError}
-      timerStateError={timerStateError}
-      timerStateLoading={timerStateLoading}
-      showSettings={showSettings}
-      showTimePicker={showTimePicker}
-      showCelebrate={showCelebrate}
-      completedMinutes={completedMinutes}
-      onSwitchMode={switchMode}
-      onToggleTimer={toggleTimer}
-      onResetTimer={resetTimer}
-      onTimeChange={handleTimeChange}
-      onAdjustTime={adjustTime}
-      onClockStyleChange={setClockStyle}
-      onColorThemeChange={setColorTheme}
-      onShowSettingsChange={setShowSettings}
-      onShowTimePickerChange={setShowTimePicker}
-    />
+    <div
+      className={`focus-page relative flex flex-col h-full w-full transition-colors duration-500 ${
+        isSciTheme ? 'focus-page-sci' : ''
+      }`}
+      style={
+        {
+          '--focus-accent': colorTheme.primary,
+          '--focus-bg-light': colorTheme.pageBg,
+          '--focus-bg-dark': colorTheme.pageBgDark,
+        } as React.CSSProperties
+      }
+    >
+      <div className="focus-ambient" aria-hidden="true">
+        <span className="focus-ambient-blob focus-ambient-a" />
+        <span className="focus-ambient-blob focus-ambient-b" />
+        <span className="focus-ambient-blob focus-ambient-c" />
+      </div>
+
+      <header className="relative z-[1] flex items-center p-4 pb-2 pt-safe-top justify-between shrink-0">
+        <div className="size-12" />
+        <h2 className="text-lg font-bold leading-tight flex-1 text-center transition-colors" style={{ color: textColor }}>
+          专注时钟
+        </h2>
+        <button
+          onClick={() => setShowSettings(!showSettings)}
+          className="flex size-12 shrink-0 items-center justify-center rounded-full hover:bg-white/10 transition-colors"
+          style={{ color: textColor }}
+        >
+          <Settings className="w-5 h-5" />
+        </button>
+      </header>
+
+      <main className="relative z-[1] flex-1 flex flex-col items-center w-full px-4 pt-2 overflow-y-auto hide-scrollbar">
+        <div className="pb-32 w-full flex flex-col items-center max-w-md mx-auto">
+          <div
+            className="focus-card flex items-center gap-2 p-1 rounded-2xl mb-6 border transition-colors"
+            style={{ backgroundColor: cardBg, borderColor }}
+          >
+            {[
+              { id: 'countdown', label: '倒计时', icon: Timer },
+              { id: 'countup', label: '正计时', icon: Clock },
+            ].map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                onClick={() => void switchMode(id as TimerMode)}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all ${
+                  timerState.mode === id ? `${colorTheme.bg} text-white shadow-md` : ''
+                }`}
+                style={timerState.mode !== id ? { color: textSecondary } : {}}
+              >
+                <Icon className="w-4 h-4" />
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <TimerDisplay
+            clockStyle={clockStyle}
+            mode={timerState.mode}
+            formattedTime={formattedTime}
+            progress={progress}
+            initialTime={timerState.initialSeconds}
+            remainingSeconds={liveCurrentSeconds}
+            isActive={timerState.isActive}
+            isSciTheme={isSciTheme}
+            colorTheme={colorTheme}
+            cardBg={cardBg}
+            borderColor={borderColor}
+            textColor={textColor}
+            textSecondary={textSecondary}
+            adjustTime={(delta) => {
+              void adjustTime(delta);
+            }}
+          />
+
+          {timerState.mode === 'countdown' && (
+            <div className="flex flex-col items-center gap-4 mb-6">
+              <div className="flex items-center justify-center gap-2 flex-wrap">
+                {[15, 25, 45, 60, 90].map((time) => (
+                  <button
+                    key={time}
+                    onClick={() => void handleTimeChange(time)}
+                    disabled={timerState.isActive}
+                    className={`px-3 py-1.5 rounded-xl text-sm font-bold transition-all ${
+                      Math.ceil(timerState.initialSeconds / 60) === time && !showTimePicker
+                        ? `${colorTheme.bg} text-white shadow-lg scale-105`
+                        : 'hover:scale-105'
+                    } disabled:opacity-50`}
+                    style={
+                      Math.ceil(timerState.initialSeconds / 60) !== time || showTimePicker
+                        ? { backgroundColor: cardBg, color: textSecondary }
+                        : {}
+                    }
+                  >
+                    {time} 分钟
+                  </button>
+                ))}
+                <button
+                  onClick={() => setShowTimePicker(!showTimePicker)}
+                  disabled={timerState.isActive}
+                  className={`px-3 py-1.5 rounded-xl text-sm font-bold transition-all ${
+                    showTimePicker ? `${colorTheme.bg} text-white shadow-lg scale-105` : 'hover:scale-105'
+                  } disabled:opacity-50`}
+                  style={!showTimePicker ? { backgroundColor: cardBg, color: textSecondary } : {}}
+                >
+                  自定义
+                </button>
+              </div>
+
+              {showTimePicker && !timerState.isActive && (
+                <div
+                  className="flex items-center gap-4 p-4 rounded-2xl border transition-colors"
+                  style={{ backgroundColor: cardBg, borderColor }}
+                >
+                  <button
+                    onClick={() => void adjustTime(-5)}
+                    className={`w-10 h-10 rounded-xl ${colorTheme.bg} text-white font-bold text-xl flex items-center justify-center hover:scale-110 active:scale-95 transition-all`}
+                  >
+                    -5
+                  </button>
+                  <button
+                    onClick={() => void adjustTime(-1)}
+                    className="w-10 h-10 rounded-xl font-bold text-xl flex items-center justify-center hover:scale-110 active:scale-95 transition-all"
+                    style={{ backgroundColor: borderColor, color: textColor }}
+                  >
+                    -1
+                  </button>
+                  <div className="flex flex-col items-center px-4">
+                    <span className="text-3xl font-bold tabular-nums" style={{ color: textColor }}>
+                      {Math.round(timerState.initialSeconds / 60)}
+                    </span>
+                    <span className="text-xs" style={{ color: textSecondary }}>
+                      分钟
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => void adjustTime(1)}
+                    className="w-10 h-10 rounded-xl font-bold text-xl flex items-center justify-center hover:scale-110 active:scale-95 transition-all"
+                    style={{ backgroundColor: borderColor, color: textColor }}
+                  >
+                    +1
+                  </button>
+                  <button
+                    onClick={() => void adjustTime(5)}
+                    className={`w-10 h-10 rounded-xl ${colorTheme.bg} text-white font-bold text-xl flex items-center justify-center hover:scale-110 active:scale-95 transition-all`}
+                  >
+                    +5
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="flex items-center gap-4 mb-6">
+            {(timerState.isActive || liveCurrentSeconds > 0 || timerState.mode === 'countup') && (
+              <button
+                onClick={() => void resetTimer()}
+                className="flex items-center justify-center w-14 h-14 rounded-full hover:scale-105 transition-all border"
+                style={{ backgroundColor: cardBg, color: textSecondary, borderColor }}
+              >
+                <RotateCcw className="w-6 h-6" />
+              </button>
+            )}
+
+            <button
+              onClick={() => void toggleTimer()}
+              className={`focus-start-btn flex items-center justify-center gap-2 px-8 h-14 rounded-full ${colorTheme.bg} text-white font-bold text-lg active:scale-95 transition-all ${
+                isSciTheme ? colorTheme.glow : ''
+              }`}
+            >
+              {timerState.isActive ? <Pause className="w-6 h-6" /> : <Play className="w-6 h-6" />}
+              <span>{timerState.isActive ? '暂停' : '开始'}</span>
+            </button>
+          </div>
+
+          {(statsLoading || statsError || statsNotice || timerStateLoading || timerStateError) && (
+            <div className="w-full mb-3 px-2">
+              {(statsLoading || timerStateLoading) && (
+                <p className="text-xs" style={{ color: textSecondary }}>
+                  云端数据同步中...
+                </p>
+              )}
+              {statsError && <p className="text-xs text-red-500 mt-1">{statsError}</p>}
+              {statsNotice && (
+                <p className="text-xs mt-1" style={{ color: textSecondary }}>
+                  {statsNotice}
+                </p>
+              )}
+              {timerStateError && <p className="text-xs text-red-500 mt-1">{timerStateError}</p>}
+            </div>
+          )}
+
+          <div className="grid grid-cols-3 gap-3 w-full mb-6">
+            <div className="focus-card flex flex-col items-center p-3 rounded-2xl border transition-colors" style={{ backgroundColor: cardBg, borderColor }}>
+              <Zap className={`w-5 h-5 mb-1 ${colorTheme.ring}`} />
+              <span className="text-xl font-bold" style={{ color: textColor }}>
+                {stats.todaySessions}
+              </span>
+              <span className="text-[10px]" style={{ color: textSecondary }}>
+                今日专注
+              </span>
+            </div>
+            <div className="focus-card flex flex-col items-center p-3 rounded-2xl border transition-colors" style={{ backgroundColor: cardBg, borderColor }}>
+              <Timer className={`w-5 h-5 mb-1 ${colorTheme.ring}`} />
+              <span className="text-xl font-bold" style={{ color: textColor }}>
+                {stats.todayFocusTime}
+              </span>
+              <span className="text-[10px]" style={{ color: textSecondary }}>
+                分钟
+              </span>
+            </div>
+            <div className="focus-card flex flex-col items-center p-3 rounded-2xl border transition-colors" style={{ backgroundColor: cardBg, borderColor }}>
+              <Flame className={`w-5 h-5 mb-1 ${colorTheme.ring}`} />
+              <span className="text-xl font-bold" style={{ color: textColor }}>
+                {stats.streak}
+              </span>
+              <span className="text-[10px]" style={{ color: textSecondary }}>
+                连续完成
+              </span>
+            </div>
+          </div>
+
+          <div
+            className="focus-card flex items-center gap-3 px-4 py-3 rounded-2xl border w-full"
+            style={{ borderColor: colorTheme.primary, backgroundColor: `${colorTheme.primary}20` }}
+          >
+            <Target className="w-5 h-5" style={{ color: colorTheme.primary }} />
+            <p className="text-sm" style={{ color: textColor }}>
+              {timerState.isActive ? '保持专注，你们都在为共同的未来努力。' : '每一次专注，都会成为关系里的稳定力量。'}
+            </p>
+          </div>
+        </div>
+      </main>
+
+      <SettingsPanel
+        showSettings={showSettings}
+        setShowSettings={setShowSettings}
+        isSciTheme={isSciTheme}
+        colorTheme={colorTheme}
+        setColorTheme={setColorTheme}
+        clockStyle={clockStyle}
+        setClockStyle={setClockStyle}
+      />
+
+      {showCelebrate && (
+        <div className="focus-complete-overlay" role="status" aria-live="polite">
+          <div className="focus-complete-burst" />
+          <div className="focus-complete-card">
+            <Sparkles className="w-7 h-7 text-white" />
+            <h3>专注完成</h3>
+            <p>本次完成 {completedMinutes} 分钟，太棒了。</p>
+          </div>
+          <div className="focus-confetti focus-confetti-a" />
+          <div className="focus-confetti focus-confetti-b" />
+          <div className="focus-confetti focus-confetti-c" />
+        </div>
+      )}
+    </div>
   );
 };

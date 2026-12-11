@@ -84,27 +84,16 @@ export const LoveTimer: React.FC<LoveTimerProps> = ({ startDate, size = 'normal'
     );
 };
 
-const TimeUnit: React.FC<{ value: number; label: string; isLast?: boolean; isSmall?: boolean }> = ({ value, label, isLast, isSmall }) => {
-    const [prevValue, setPrevValue] = useState(value);
-    const [isFlipping, setIsFlipping] = useState(false);
-
-    useEffect(() => {
-        if (value !== prevValue) {
-            setIsFlipping(true);
-            const timer = setTimeout(() => {
-                setPrevValue(value);
-                setIsFlipping(false);
-            }, 300);
-            return () => clearTimeout(timer);
-        }
-    }, [value, prevValue]);
-
+const TimeUnit: React.FC<{ value: number; label: string; isSmall?: boolean }> = ({ value, label, isSmall }) => {
     return (
         <div className="flex flex-col items-center justify-center">
             <div className={`relative ${isSmall ? 'h-9 min-w-[2.5rem] w-full' : 'h-14 min-w-[3.5rem] w-full'} flex items-center justify-center overflow-hidden rounded-xl bg-white/50 dark:bg-white/5 shadow-sm`}>
+                {/* `key` remounts the span on every change, which restarts the tick animation.
+                    No extra flip state: gating the class behind a timer used to cut the
+                    animation off mid-flight and snap the digit into place. */}
                 <span
                     key={value}
-                    className={`${isSmall ? 'text-xl' : 'text-3xl'} font-bold font-display tabular-nums transition-all duration-300 ${isFlipping ? 'animate-slide-up' : ''}`}
+                    className={`${isSmall ? 'text-xl' : 'text-3xl'} font-bold font-display tabular-nums love-timer-tick`}
                     style={{ color: 'var(--eye-accent-soft, #8a9a5b)' }}
                 >
                     {String(value).padStart(2, '0')}

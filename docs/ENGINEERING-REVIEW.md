@@ -136,3 +136,27 @@ PR #11 的 Codex 评审线程共提出三条 P2，全部以"先红后绿"方式�
 配套：`src/features/anniversary/Anniversary.tsx` 移除 `.slice(0, 8)`（13 个中文类型全部可选）、提交静默 return 改为 toast 提示；八个路由文件删除已无使用的 `assertDateString` 导入。
 
 **确认无缺陷的领域**：mood、wishes、diary（三者均为共享 Zod 契约，`z.iso.date` 严格日期）、focus（timer-state 全字段校验 + `complete_focus_session` RPC 事务）、state（只读聚合）、bindings（RPC 薄适配层，actor 取自认证）。
+
+## 2026-12-12 专注页回退到原版布局 + 观感升级
+
+用户否决了 26666d4 的「唯一主动作」重排（把时长选择、统计、设置全部收进抽屉），要求回到 `59f5301~1` 的原版布局，并明确「时钟的逻辑也都很好」，只允许视觉层面的改进。等待动画同样要求回退。
+
+**回退**：`Focus.tsx`、`TimerDisplay.tsx`、`SettingsPanel.tsx`、`constants.ts` 恢复为 `59f5301~1` 原版，`FocusExperience.tsx` 删除，`CuteLoadingScreen.tsx` 恢复为原版（与 `59f5301~1` 逐字节一致，已用脚本比对确认）。计时、完成、统计与云同步逻辑一行未改。
+
+**观感升级（只动展示层）**
+
+| 位置 | 改动 |
+| --- | --- |
+| `src/index.css` | 新增 `.focus-page` / `.dark .focus-page:not(.focus-page-sci)` / `.focus-page-sci` 三套 CSS 变量，主题色只注入 `--focus-accent` 与两套背景；新增 `.focus-ambient` 三团主题色光晕（transform-only 动画）、`.focus-timer-face` 分层高光、`.focus-card` 玻璃拟态、`.focus-start-btn` 发光、`.focus-timer-ticks` 表盘刻度 |
+| `src/features/focus/Focus.tsx` | 颜色全部改 `var(--focus-*)`，不再一次性读 `document.classList`（原版在切换主题后会留下浅底白字）；模式切换、三统计卡、关系提示加 `focus-card`；插入 `.focus-ambient` 层 |
+| `src/features/focus/TimerDisplay.tsx` | 进度弧改主题色渐变，锚点圆点加白色内核，新增 60 根表盘刻度 |
+
+**顺带修掉的两个缺陷**
+
+| # | 位置 | 问题 | 修复 |
+| --- | --- | --- | --- |
+| 1 | `src/features/focus/TimerDisplay.tsx` | 锚点圆点的 `focus-anchor-pulse` 动画占用 `transform`，运行中会覆盖 `rotate()`，圆点停在起点不动；且基准点在 12 点方向而弧线起点在 3 点方向，永远差 90° | 旋转与脉冲拆成两层 `<g>`，圆点基准移到弧线起点 `(95, 50)` |
+| 2 | `src/features/focus/Focus.tsx` | 「本次专注已保存，将在网络恢复后自动补报」这条**信息**提示用 `text-red-500` 渲染成错误样式 | 新增 `statsNotice` 状态，提示走次要文字色，只有真正的失败才标红 |
+| 3 | `src/shared/ui/LoveTimer.tsx` | 秒位每 1 秒触发 `animate-slide-up`（`translateY(100%)` 起步 + 300ms 提前摘除 class），数字有约 30% 的时间被 `overflow-hidden` 裁掉一半，首页计时器看起来像渲染错误 | 新增 `love-timer-tick`（38% 位移、0.3s、跑完整段），删除多余的 `isFlipping` 状态 |
+
+验证：390×844 真机视口逐项截图确认（25:00 静止、运行中弧线与圆点、暗色、三表盘样式、霓虹主题、等待动画、首页计时器），`npx tsc --noEmit` 与 `npm run verify`（`VERIFICATION_COMPLETE steps=11 failed=0`）均通过。
