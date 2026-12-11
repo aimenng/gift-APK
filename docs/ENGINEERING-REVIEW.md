@@ -218,3 +218,40 @@ PR #11 的 Codex 评审线程共提出三条 P2，全部以"先红后绿"方式�
 - 新增 `scripts/test-qa-presence.mjs`（8 组 / 36 断言）：未登录 401、同日匹配（含去年/前年/三年前）、排除今天与别的日子、排除陌生人、日期倒序、非法日期 400（`2026-02-30` / `not-a-date` / 带时间戳）、空串回落服务端今天、`2025/1/2` 宽松写法仍合法、无匹配返回空数组而非 404、24 条上限且保留最近的、路人只看到自己、89 秒在线 / 91 秒离线、一小时前离线但仍带 `lastSeenAt`、反复 ping 只有一行、presence 不写变更流。
 - 390×844 真机实测 Home：`aria-label="阿岚 在线"`，`.v2-presence-dot.is-online` 存在。
 - `npm run verify` 通过（`VERIFICATION_COMPLETE steps=11 failed=0`，其中 `QA on-this-day/presence: 36 passed`）。
+## 2026-12-12 v2 功能页迁移收口 + 9 个真缺陷
+
+P6 五个功能页（profile / timeline / 五个 modal / auth-connection / 首页）全部迁到 v2 token。本轮在真实浏览器（390×844）逐页验收时又抓到一批缺陷，全部是「看起来在、其实不对」的类型。
+
+**层叠与限高**
+
+| # | 位置 | 问题 | 修复 |
+| --- | --- | --- | --- |
+| 1 | `src/design/tokens.css` / `src/app/BottomNav.tsx` / `src/app/Layout.tsx` | tab bar 与 modal 抢层级 | 统一为 tab bar 40 < backdrop / 全屏浮层 50 < modal 51；实测 `elementsFromPoint` 栈顶是 modal 内的输入框，`topInTabbar: false` |
+| 2 | `src/index.css` `.story-photo` + `src/features/timeline/Timeline.tsx` | 限高写了两遍：容器的高度在 JSX 的 Tailwind 任意值里（`max-h-[min(56vh,460px)]`），`@media (max-width: 420px)` 只改了主图（`min(52vh,380px)`）。390px 屏上主图被压到 380px、容器仍是 460px，底下露出一截 80px 的模糊占位 | 新增 `.story-photo-box` 并与 `.story-photo` 共用 `var(--story-photo-max-h, min(56vh, 460px))`，媒体查询里同时覆盖两者；JSX 改传 `wrapperClassName="story-photo-box"`。实测容器与主图都是 217×380，`gapBelow = 0` |
+| 3 | `src/features/timeline/Timeline.tsx` `MemoryPhoto` | 「ref 回调里置 `loaded = true` + `useEffect` 里置 `false`」两条路径打架：ref 在 commit 阶段先跑，effect 后跑，图已在缓存里（`complete === true`）时 effect 把 true 覆盖回 false，而 `onLoad` 早已错过——主图永远停在 `opacity-0`，只剩模糊占位 | 改成 `useRef` + 在同一个 effect 里「先重置、再回读 `complete`」，`onLoad` 只负责异步路径 |
+| 4 | `src/features/timeline/Timeline.tsx` `MemoryPhoto` | 占位层加载完不淡出，`object-contain` 留出的边里露出一块跟主图对不上的模糊（占位层是整图铺满再被裁掉下半截） | 占位层加 `transition-opacity`，`loaded` 后淡出；容器底色走 `.story-photo-box { background-color: var(--paper-3) }` |
+| 5 | `src/index.css` | 容器底色原写 Tailwind `bg-[var(--paper-3)]`——Tailwind v3 对「任意值 + CSS 变量」推断不出是 background-color 还是 background-image，整条声明不生效，容器是透明的 | 改写成普通 CSS 规则 |
+
+**交互与文案**
+
+| # | 位置 | 问题 | 修复 |
+| --- | --- | --- | --- |
+| 6 | `src/features/period/PeriodTracker.tsx` | 对方经期点与 `needsCare` 脉冲点都是 `absolute -right-1 -top-1 size-3`，同一天两者皆真时完全重合、脉冲点盖住经期点 | 改成单个 flex 容器里并排两个 `size-3`；只有一个标记时容器宽度等于那一个点，位置逐像素不变 |
+| 7 | `src/features/home/widgets/MoodToday.tsx` | `care_needed` 四处叫法不一：这里写「需要关心」，`PeriodTracker` / `Profile` / `DailyMoodModal` 都写「需要照顾」 | 统一为「需要照顾」 |
+| 8 | `src/features/timeline/Timeline.tsx` | header 是 `zIndex: 40` 的层叠上下文，下拉菜单的 `z-50` 只在 header 内部生效；两条提示栏也写 `relative z-40` 且 DOM 顺序在后，整块盖住 header 连同菜单上半截 | 去掉两条提示栏的 `z-40`（保留 `relative`） |
+| 9 | `src/features/anniversary/Anniversary.tsx` / `src/features/thumbkiss/ThumbkissModal.tsx` / `src/features/push/PushNudgeModal.tsx` | ① header 的「设置」按钮从来没有 `onClick`，这页也没有设置功能；② `Phase` 里的 `'waiting'` 从未被 `setPhase` 调用，三处 JSX 永不渲染；③ `catch` 里 if/else 两条分支只差一个 `startCooldown` | ① 换成 `aria-hidden` 占位 span，import 去掉 `Settings`；② 删死 JSX 与类型成员；③ 合并成 `if (Number.isFinite(retry) && retry > 0) startCooldown(retry);` |
+
+**验证**
+
+- 390×844 真机实测 story 卡片：400×1400 竖图完整显示（上下两条标记线都在，没被裁），容器与主图同高，`gapBelow = 0`，容器底色 `rgb(235, 232, 220)`，占位层 `opacity: 0`。
+- 说明：Agent Window 在后台时 `document.visibilityState === 'hidden'`，CSS transition 不推进（`getAnimations()` 停在 `currentTime: 0`）。验收时用 `animation.finish()` 强制收尾再读计算样式，这不是产品缺陷。
+- `npx tsc --noEmit` TSC_EXIT=0；`npm run verify` → `VERIFICATION_COMPLETE steps=11 failed=0`。
+
+**worker 报备、尚未修的缺陷**
+
+| 位置 | 问题 |
+| --- | --- |
+| `src/features/auth/Auth.tsx:410-411` | 「安全等级」是硬编码文案「高」，与账号实际状态无关 |
+| `src/features/connection/Connection.tsx:48` | `useState(!isConnected)` 只在挂载时取值，`isConnected` 后续变化不同步 |
+| `src/features/auth/Auth.tsx` | 全文件没有 `autoComplete`，系统不会提供短信验证码与密码管理器自动填充 |
+| `src/design/tokens.css` `.v2-input` | 没有 `:disabled` 样式 |

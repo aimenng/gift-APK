@@ -7,13 +7,20 @@ interface LayoutProps {
 
 export const Layout: React.FC<LayoutProps> = ({ children, className = '' }) => {
   return (
-    <div className="bg-[var(--eye-bg-primary)] h-[100dvh] w-full flex flex-col items-center relative overflow-hidden text-[var(--eye-text-primary)] transition-colors duration-300 font-sans">
-      {/* Subtle ambient gradient */}
-      <div className="fixed top-0 left-0 w-full h-64 bg-gradient-to-b from-primary/[0.03] to-transparent pointer-events-none z-0"></div>
-      <div className="fixed bottom-0 left-0 w-full h-40 bg-gradient-to-t from-primary/[0.02] to-transparent pointer-events-none z-0"></div>
-      
-      {/* Content */}
-      <main className={`relative z-10 w-full max-w-md mx-auto flex-1 flex flex-col h-full overflow-hidden ${className}`}>
+    <div className="bg-[var(--paper)] h-[100dvh] w-full flex flex-col items-center relative overflow-hidden text-[var(--ink)] transition-colors duration-300">
+      {/* Content.
+          `main` must NOT set a z-index: a positioned element with a numeric z-index
+          creates its own stacking context, which traps every `fixed inset-0 z-…`
+          overlay rendered by a page inside it. BottomNav is a sibling of `main` in the
+          outer context, so those overlays ended up *under* the tab bar. With z-auto,
+          `main` stays in the outer context and each overlay's own z-index competes
+          directly. The full scale is documented at src/design/tokens.css:726-735 —
+          tab bar 40 < backdrop / full-screen overlay 50 < modal 51.
+
+          The 1.0 ambient gradient divs that used to live here are gone: every page
+          root paints an opaque background over them, so they were already invisible.
+          Focus keeps its own .focus-ambient layers. */}
+      <main className={`relative w-full max-w-md mx-auto flex-1 flex flex-col h-full overflow-hidden ${className}`}>
         {children}
       </main>
     </div>

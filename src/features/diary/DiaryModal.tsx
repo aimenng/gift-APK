@@ -3,6 +3,8 @@ import React, { useLayoutEffect, useState, useCallback, useRef } from 'react';
 import { useViewScope } from '@/shared/hooks/useViewScope';
 import { diaryCreateSchema, diaryPatchSchema } from '../../../shared/contracts/diary.js';
 import { BookHeart, Lock, Unlock, Plus, Trash2, X, ChevronLeft, ChevronRight, Pencil, Check } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { stagger } from '@/design/motion';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiGet, apiPost, apiPatch, apiDelete } from '@/shared/utils/apiClient';
 import { useToast } from '@/shared/ui/Toast';
@@ -142,140 +144,158 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ isOpen, onClose }) => {
   const canWrite = Boolean(currentUser?.id);
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm animate-fade-in" onClick={onClose}>
+    <div className="v2-modal-backdrop" onClick={onClose}>
       <div
-        className="w-full max-w-lg max-h-[85vh] overflow-hidden rounded-t-3xl sm:rounded-3xl bg-[var(--eye-bg-primary)] shadow-2xl border border-[var(--eye-border)] flex flex-col"
+        className="v2-modal v2-page"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="日记本"
       >
+        <div className="v2-modal-handle" aria-hidden />
+
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--eye-border)]">
-          <div className="flex items-center gap-2">
-            <BookHeart className="w-5 h-5 text-primary" />
-            <h2 className="text-lg font-bold text-[var(--eye-text-primary)]">日记本</h2>
+        <header className="v2-modal-header">
+          <div className="flex min-w-0 items-center gap-2">
+            <BookHeart className="size-5 shrink-0 text-[var(--sage-500)]" strokeWidth={1.75} aria-hidden />
+            <h2 className="v2-title truncate">日记本</h2>
           </div>
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10">
-            <X className="w-5 h-5 text-[var(--eye-text-secondary)]" />
+          <button type="button" onClick={onClose} className="v2-icon-btn" aria-label="关闭">
+            <X className="size-5" />
           </button>
-        </div>
+        </header>
 
         {/* Date selector */}
-        <div className="flex items-center justify-between px-4 py-2 bg-[var(--eye-bg-secondary)]">
-          <button onClick={() => shiftDate(-1)} className="p-2 rounded-full hover:bg-black/5">
-            <ChevronLeft className="w-5 h-5 text-[var(--eye-text-secondary)]" />
+        <div className="flex flex-none items-center justify-between px-[var(--page-gutter)] pb-3">
+          <button
+            type="button"
+            onClick={() => shiftDate(-1)}
+            className="v2-icon-btn"
+            aria-label="前一天"
+          >
+            <ChevronLeft className="size-5" />
           </button>
-          <span className="text-sm font-semibold text-[var(--eye-text-primary)]">
+          <span className="v2-subtitle">
             {selectedDate.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })}
           </span>
-          <button onClick={() => shiftDate(1)} className="p-2 rounded-full hover:bg-black/5">
-            <ChevronRight className="w-5 h-5 text-[var(--eye-text-secondary)]" />
+          <button
+            type="button"
+            onClick={() => shiftDate(1)}
+            className="v2-icon-btn"
+            aria-label="后一天"
+          >
+            <ChevronRight className="size-5" />
           </button>
         </div>
 
         {/* Entries for this day */}
-        <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
-          {loading && <p className="text-center text-sm text-[var(--eye-text-secondary)] py-4">加载中...</p>}
+        <div className="v2-modal-body space-y-3">
+          {loading && <p role="status" className="v2-caption py-4 text-center">加载中...</p>}
 
           {!loading && dayEntries.length === 0 && (
-            <p className="text-center text-sm text-[var(--eye-text-secondary)] py-8">今天还没有日记</p>
+            <div className="v2-empty">
+              <p className="v2-empty-body">今天还没有日记</p>
+            </div>
           )}
 
-          {dayEntries.map((entry) => (
-            <div
+          {dayEntries.map((entry, index) => (
+            <motion.article
               key={entry.id}
-              className={`rounded-2xl p-4 bg-[var(--eye-bg-secondary)] border relative ${
-                editingId === entry.id ? 'border-primary ring-1 ring-primary/30' : 'border-[var(--eye-border)]'
-              }`}
+              variants={stagger(index)}
+              initial="hidden"
+              animate="visible"
+              className={`v2-card p-4 ${editingId === entry.id ? '!border-[var(--sage-500)]' : ''}`}
             >
-              <div className="flex items-start justify-between mb-2">
-                <div className="flex items-center gap-2">
+              <div className="mb-2 flex items-start justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
                   {entry.isPrivate ? (
-                    <Lock className="w-3.5 h-3.5 text-[var(--eye-text-secondary)]" />
+                    <Lock className="size-3.5 shrink-0 text-[var(--ink-3)]" aria-hidden />
                   ) : (
-                    <Unlock className="w-3.5 h-3.5 text-primary" />
+                    <Unlock className="size-3.5 shrink-0 text-[var(--sage-500)]" aria-hidden />
                   )}
-                  <span className="text-xs text-[var(--eye-text-secondary)]">
+                  <span className="v2-micro truncate">
                     {entry.author?.name || '我'}
                     {entry.mood && ` · ${entry.mood}`}
                   </span>
                 </div>
                 {entry.userId === currentUser?.id && (
-                  <div className="flex items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1">
                     <button
+                      type="button"
                       disabled={saving}
                       onClick={() => startEdit(entry)}
                       aria-label="编辑这篇日记"
-                      className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10"
+                      className="v2-icon-btn !size-8 disabled:opacity-50"
                     >
-                      <Pencil className="w-3.5 h-3.5 text-[var(--eye-text-secondary)]" />
+                      <Pencil className="size-3.5" aria-hidden />
                     </button>
                     <button
+                      type="button"
                       disabled={saving}
                       onClick={() => handleDelete(entry.id)}
                       aria-label="删除这篇日记"
-                      className="p-1 rounded-full hover:bg-red-50 dark:hover:bg-red-900/20"
+                      className="v2-icon-btn !size-8 disabled:opacity-50"
                     >
-                      <Trash2 className="w-3.5 h-3.5 text-red-400" />
+                      <Trash2 className="size-3.5 text-[var(--danger)]" aria-hidden />
                     </button>
                   </div>
                 )}
               </div>
-              <p className="text-sm text-[var(--eye-text-primary)] whitespace-pre-wrap leading-relaxed">
+              <p className="whitespace-pre-wrap break-words text-[var(--text-body)]">
                 {entry.content}
               </p>
-            </div>
+            </motion.article>
           ))}
         </div>
 
         {/* Write area */}
         {canWrite && (
-          <div className="px-4 py-3 border-t border-[var(--eye-border)] space-y-2 bg-[var(--eye-bg-primary)]">
+          <div className="v2-modal-footer flex-col items-stretch">
             <textarea
               value={content}
               disabled={saving}
               onChange={(e) => setContent(e.target.value)}
               placeholder={editingId ? '修改这篇日记…' : '写下今天的心情...'}
               maxLength={10000}
-              className="w-full min-h-[80px] rounded-xl p-3 text-sm bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)] text-[var(--eye-text-primary)] placeholder:text-[var(--eye-text-secondary)] resize-none focus:outline-none focus:ring-2 focus:ring-primary/30"
+              className="v2-input !min-h-[80px] !py-3 resize-none"
             />
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex flex-wrap items-center gap-2">
               {MOOD_OPTIONS.map((m) => (
                 <button
                   key={m || 'none'}
+                  type="button"
                   onClick={() => setMood(m)}
-                  className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
-                    mood === m
-                      ? 'bg-primary text-white'
-                      : 'bg-[var(--eye-bg-secondary)] text-[var(--eye-text-secondary)] border border-[var(--eye-border)]'
-                  }`}
+                  className={`v2-chip ${mood === m ? 'is-active' : ''}`}
                 >
                   {m || '不选'}
                 </button>
               ))}
               <button
+                type="button"
                 onClick={() => setIsPrivate(!isPrivate)}
-                className={`flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium transition-all ${
-                  isPrivate
-                    ? 'bg-gray-100 dark:bg-gray-700 text-gray-500'
-                    : 'bg-primary/10 text-primary border border-primary/20'
-                }`}
+                className={`v2-chip ${isPrivate ? '' : 'is-active'}`}
               >
-                {isPrivate ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                {isPrivate ? <Lock className="size-3" aria-hidden /> : <Unlock className="size-3" aria-hidden />}
                 {isPrivate ? '仅自己可见' : '共享给对方'}
               </button>
+            </div>
+            <div className="flex items-center gap-2">
               {editingId && (
                 <button
+                  type="button"
                   onClick={resetComposer}
-                  className="ml-auto px-3 py-1.5 rounded-full text-xs font-medium bg-[var(--eye-bg-secondary)] text-[var(--eye-text-secondary)] border border-[var(--eye-border)] active:scale-95 transition-all"
+                  className="v2-btn v2-btn-secondary flex-1"
                 >
                   取消
                 </button>
               )}
               <button
+                type="button"
                 onClick={handleSave}
                 disabled={saving || !content.trim()}
-                className={`${editingId ? '' : 'ml-auto'} flex items-center gap-1 px-4 py-1.5 rounded-full text-xs font-bold bg-primary text-white disabled:opacity-50 active:scale-95 transition-all`}
+                className="v2-btn v2-btn-primary flex-1"
               >
-                {editingId ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                {editingId ? <Check className="size-4" aria-hidden /> : <Plus className="size-4" aria-hidden />}
                 {editingId ? '保存修改' : '保存'}
               </button>
             </div>
@@ -283,8 +303,8 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ isOpen, onClose }) => {
         )}
 
         {!canWrite && (
-          <div className="px-4 py-3 border-t border-[var(--eye-border)]">
-            <p className="text-xs text-[var(--eye-text-secondary)] text-center">请先登录后写日记</p>
+          <div className="v2-modal-footer justify-center">
+            <p className="v2-caption">请先登录后写日记</p>
           </div>
         )}
       </div>

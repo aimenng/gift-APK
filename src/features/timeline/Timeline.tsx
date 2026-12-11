@@ -15,6 +15,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { MotionConfig, motion } from 'framer-motion';
 import { useApp, calculateDaysTogether, calculateNextOccurrence } from '@/app/AppDataContext';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Modal } from '@/shared/ui/Modal';
@@ -38,6 +39,7 @@ import {
 } from '@/features/timeline/timelineUtils';
 import type { TimelineSortOrder, TimelineViewMode } from '@/features/timeline/timelineUtils';
 import { OnThisDay } from '@/features/timeline/OnThisDay';
+import { DURATION, EASE, enter, stagger } from '@/design/motion';
 
 /**
  * 回忆墙的图：先撑住版位，再淡入原图。
@@ -47,36 +49,58 @@ import { OnThisDay } from '@/features/timeline/OnThisDay';
  * 浏览器拿到它的宽高比几乎不要时间，于是版位先由占位图定下来，原图淡入即可。
  * 老数据没有占位图（imageBlur 为空）时退回原行为，不引入回归。
  */
-const MemoryPhoto: React.FC<{ src: string; blur?: string; alt: string; className?: string }> = ({
-  src,
-  blur,
-  alt,
-  className = '',
-}) => {
+const MemoryPhoto: React.FC<{
+  src: string;
+  blur?: string;
+  alt: string;
+  className?: string;
+  wrapperClassName?: string;
+}> = ({ src, blur, alt, className = '', wrapperClassName = '' }) => {
   const [loaded, setLoaded] = useState(false);
-  useEffect(() => setLoaded(false), [src]);
+  const mainRef = useRef<HTMLImageElement | null>(null);
+
+  /*
+    换图时重置，并在同一个 effect 里立刻回读 complete。原来是「ref 回调里置 true +
+    useEffect 里置 false」两条路径：ref 回调在 commit 阶段先跑，useEffect 后跑，
+    图已经在缓存里（complete 为 true）时 effect 会把 true 覆盖回 false，而 onLoad
+    早已错过，于是主图永远停在 opacity-0，只剩底下的模糊占位。
+  */
+  useEffect(() => {
+    setLoaded(false);
+    if (mainRef.current?.complete) setLoaded(true);
+  }, [src]);
 
   if (!blur) {
     return <img src={src} alt={alt} loading="lazy" className={`w-full h-auto ${className}`} />;
   }
 
   return (
-    <span className="relative block overflow-hidden">
+    <span className={`relative block overflow-hidden ${wrapperClassName}`}>
+      {/*
+        占位层在流内撑出容器的宽高比，主图绝对定位铺满同一个盒子。主图加载完后
+        占位层淡出——否则 object-contain 留出的边里会露出一块跟主图对不上的模糊
+        （占位层是整图铺满再被裁掉下半截），而不是和「无 blur」路径一致的纸色底。
+      */}
       <img
         src={blur}
         alt=""
         aria-hidden="true"
-        className="block w-full h-auto scale-110 blur-md"
+        className={`block w-full h-auto scale-110 blur-md transition-opacity duration-500 ${
+          loaded ? 'opacity-0' : 'opacity-100'
+        }`}
       />
+      {/*
+        object-contain 而不是 object-cover：story 卡片给容器限了高，cover 会把竖图
+        上下裁掉。容器与主图共用 --story-photo-max-h（见 src/index.css 的
+        .story-photo-box），所以主图永远铺满容器，不会比容器矮。
+      */}
       <img
         src={src}
         alt={alt}
         loading="lazy"
-        ref={(node) => {
-          if (node?.complete) setLoaded(true);
-        }}
+        ref={mainRef}
         onLoad={() => setLoaded(true)}
-        className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${
+        className={`absolute inset-0 h-full w-full object-contain transition-opacity duration-500 ${
           loaded ? 'opacity-100' : 'opacity-0'
         } ${className}`}
       />
@@ -625,572 +649,645 @@ export const TimelinePage: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-full bg-[var(--eye-bg-primary)]">
-      <header className="relative w-full pt-safe-top z-40 shrink-0">
-        <div className="absolute inset-0 bg-eye-bg-primary/80 backdrop-blur-2xl border-b border-[var(--eye-border)] shadow-sm" />
-        <div className="relative flex items-center justify-between pt-4 pb-3 px-4">
-          <div className="flex items-center gap-2 text-sage text-xs font-semibold bg-primary/5 rounded-full px-3 py-1">
-            <Heart className="w-3 h-3 fill-current text-rose-400" />
-            <span>{'\u5728\u4e00\u8d77'} {daysTogether} {'\u5929'}</span>
+    <MotionConfig reducedMotion="user">
+      <div className="v2-page flex h-full w-full flex-col">
+        <header className="v2-page-header shrink-0" style={{ zIndex: 40 }}>
+          <div className="v2-chip">
+            <Heart className="size-3 fill-current text-[var(--rose)]" strokeWidth={1.75} />
+            <span>
+              在一起 <span className="v2-num">{daysTogether}</span> 天
+            </span>
           </div>
 
-          <h1 className="text-text-main dark:text-white text-lg font-bold">{'\u65f6\u5149\u76f8\u518c'}</h1>
+          <h1 className="v2-title">时光相册</h1>
 
           <div className="flex items-center gap-2">
             <div ref={menuRef} className="relative">
               <button
                 onClick={() => setIsMenuOpen((v) => !v)}
-                className="w-10 h-10 flex items-center justify-center rounded-xl bg-primary/10 text-primary hover:bg-primary hover:text-white transition-all"
-                title={'\u66f4\u591a\u9009\u9879'}
+                className="v2-icon-btn"
+                title="更多选项"
               >
-                <MoreVertical className="w-5 h-5" />
+                <MoreVertical className="size-5" strokeWidth={1.75} />
               </button>
 
               {isMenuOpen && (
-                <div className="absolute right-0 top-12 w-48 rounded-2xl bg-white dark:bg-[#2b2f2a] border border-[var(--eye-border)] shadow-xl z-50 py-1 animate-scale-up origin-top-right">
+                <div className="v2-list absolute right-0 top-12 z-50 w-48">
                   <button
                     onClick={() => { toggleSortOrder(); setIsMenuOpen(false); }}
-                    className="w-full flex items-center gap-3 px-4 py-3 text-sm text-[var(--eye-text-primary)] hover:bg-primary/10 transition-colors"
+                    className="v2-row v2-row-interactive"
                   >
-                    <ArrowUpDown className="w-4 h-4 text-primary" />
-                    <span>{'\u6392\u5e8f\uff1a'}{sortOrder === 'desc' ? '\u65b0\u5230\u65e7' : '\u65e7\u5230\u65b0'}</span>
+                    <ArrowUpDown className="size-4 shrink-0 text-[var(--sage-500)]" strokeWidth={1.75} />
+                    <span className="v2-row-label">
+                      排序：{sortOrder === 'desc' ? '新到旧' : '旧到新'}
+                    </span>
                   </button>
                   <button
                     onClick={() => { toggleViewMode(); setIsMenuOpen(false); }}
-                    className="w-full flex items-center gap-3 px-4 py-3 text-sm text-[var(--eye-text-primary)] hover:bg-primary/10 transition-colors"
+                    className="v2-row v2-row-interactive"
                   >
-                    {viewMode === 'masonry' ? <CalendarIcon className="w-4 h-4 text-primary" /> : <LayoutGrid className="w-4 h-4 text-primary" />}
-                    <span>{'\u89c6\u56fe\uff1a'}{viewMode === 'masonry' ? '\u5207\u6362\u65f6\u95f4\u7ebf' : '\u5207\u6362\u7011\u5e03\u6d41'}</span>
+                    {viewMode === 'masonry' ? (
+                      <CalendarIcon className="size-4 shrink-0 text-[var(--sage-500)]" strokeWidth={1.75} />
+                    ) : (
+                      <LayoutGrid className="size-4 shrink-0 text-[var(--sage-500)]" strokeWidth={1.75} />
+                    )}
+                    <span className="v2-row-label">
+                      视图：{viewMode === 'masonry' ? '切换时间线' : '切换瀑布流'}
+                    </span>
                   </button>
-                  <input ref={batchInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleBatchSelect} />
                   <button
                     onClick={() => { batchInputRef.current?.click(); setIsMenuOpen(false); }}
                     disabled={isBatchUploading}
-                    className="w-full flex items-center gap-3 px-4 py-3 text-sm text-[var(--eye-text-primary)] hover:bg-primary/10 transition-colors disabled:opacity-60"
+                    className="v2-row v2-row-interactive disabled:opacity-60"
                   >
-                    {isBatchUploading ? <Loader className="w-4 h-4 animate-spin text-primary" /> : <Layers3 className="w-4 h-4 text-primary" />}
-                    <span>{isBatchUploading ? '\u4e0a\u4f20\u4e2d...' : '\u6279\u91cf\u4e0a\u4f20'}</span>
+                    {isBatchUploading ? (
+                      <Loader className="size-4 shrink-0 animate-spin text-[var(--sage-500)]" strokeWidth={1.75} />
+                    ) : (
+                      <Layers3 className="size-4 shrink-0 text-[var(--sage-500)]" strokeWidth={1.75} />
+                    )}
+                    <span className="v2-row-label">{isBatchUploading ? '上传中...' : '批量上传'}</span>
                   </button>
                 </div>
               )}
             </div>
+            <input ref={batchInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleBatchSelect} />
             <button
               onClick={() => {
                 resetForm();
                 setIsUploadOpen(true);
               }}
-              className="w-10 h-10 flex items-center justify-center rounded-xl bg-primary/10 text-primary hover:bg-primary hover:text-white transition-all"
-              title={'\u6dfb\u52a0\u56de\u5fc6'}
+              className="v2-icon-btn"
+              title="添加回忆"
             >
-              <Plus className="w-6 h-6" />
+              <Plus className="size-5" strokeWidth={1.75} />
             </button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {isBatchUploading && batchProgress.total > 0 && (
-        <div className="relative z-40 px-4 py-2 bg-eye-bg-primary/90 backdrop-blur-sm border-b border-[var(--eye-border)] shrink-0">
-          <div className="flex items-center justify-between text-xs text-sage mb-1">
-            <span className="font-semibold">{'\u5904\u7406\u4e2d...'}</span>
-            <span className="tabular-nums font-bold text-primary">{batchProgress.current}/{batchProgress.total}</span>
-          </div>
-          <div className="h-1.5 w-full rounded-full bg-sage-light/30 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-primary transition-all duration-300 ease-out"
-              style={{ width: `${Math.round((batchProgress.current / batchProgress.total) * 100)}%` }}
-            />
-          </div>
-        </div>
-      )}
-
-      {memoriesTruncated && (
-        <div className="relative z-40 px-4 py-2 bg-eye-bg-primary/90 backdrop-blur-sm border-b border-[var(--eye-border)] shrink-0">
-          <p className="text-[11px] leading-relaxed text-sage">
-            回忆太多，这里只加载了最近
-            <span className="font-bold text-primary tabular-nums"> {memories.length} </span>
-            条。更早的记录仍然保存在云端，没有被删除。
-          </p>
-        </div>
-      )}
-
-      <div
-        ref={timelineScrollRef}
-        className="timeline-scroll-surface flex-1 overflow-y-auto px-4 pb-28 pt-4 hide-scrollbar scrapbook-paper-board"
-      >
-        {viewMode === 'story' && storyYearOrder.length > 1 && (
-          <div className="story-year-quicknav animate-fade-in-up">
-            {storyYearOrder.map((year) => {
-              const isActive = activeStoryYear === year;
-              const isCollapsed = Boolean(collapsedStoryYears[year]);
-              return (
-                <button
-                  key={year}
-                  type="button"
-                  onClick={() => (isActive ? toggleStoryYearCollapsed(year) : scrollToStoryYear(year))}
-                  className={`story-year-chip ${isActive ? 'is-active' : ''} ${isCollapsed ? 'is-collapsed' : ''}`}
-                  aria-label={`\u8df3\u8f6c\u5230 ${year} \u5e74`}
-                >
-                  <span className="story-year-chip-label">{year}</span>
-                  <span className="story-year-chip-count">{yearMemoryCounts[year] || 0}</span>
-                </button>
-              );
-            })}
+        {/* 这两条提示栏必须留在 header 的层叠之下：header 是 z-40 的层叠上下文，
+            它的下拉菜单（z-50）只在 header 内部生效；这两条以前也写 z-40 且 DOM 顺序
+            在后，于是整块盖住 header 连同菜单上半截。它们只是普通流内容，不与滚动区
+            重叠，不需要任何 z-index。 */}
+        {isBatchUploading && batchProgress.total > 0 && (
+          <div className="relative shrink-0 border-b border-[var(--hairline)] bg-[var(--paper-2)] px-[var(--page-gutter)] py-2">
+            <div className="mb-1 flex items-center justify-between text-[13px] text-[var(--ink-2)]">
+              <span className="font-semibold">处理中...</span>
+              <span className="font-semibold tabular-nums text-[var(--sage-700)]">
+                {batchProgress.current}/{batchProgress.total}
+              </span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--sage-100)]">
+              <div
+                className="h-full rounded-full bg-[var(--sage-500)] transition-all duration-300 ease-out"
+                style={{ width: `${Math.round((batchProgress.current / batchProgress.total) * 100)}%` }}
+              />
+            </div>
           </div>
         )}
 
-        {viewMode === 'masonry' && milestoneEvents.length > 0 && (
-          <section className="scrapbook-milestone-card mb-5 animate-fade-in-up">
-            <div className="flex items-center gap-2 mb-3">
-              <Sparkles className="w-4 h-4 text-primary" />
-              <h3 className="text-sm font-bold text-[var(--eye-text-primary)]">{'\u7eaa\u5ff5\u65e5\u8282\u70b9'}</h3>
-            </div>
-            <div className="scrapbook-milestone-list">
-              {milestoneEvents.map((event) => (
-                <div key={event.id} className="scrapbook-milestone-item">
-                  <div className="scrapbook-milestone-dot" />
-                  <div className="scrapbook-milestone-content">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-[13px] font-semibold text-[var(--eye-text-primary)] truncate">
-                        {event.title}
-                      </p>
-                      {(() => {
-                        const publisher = resolvePublisher(event as any);
-                        return (
-                          <PublisherBadge
-                            tag={publisher.tag}
-                            name={publisher.name}
-                            avatar={publisher.avatar}
-                            gender={publisher.gender}
-                            isOwn={publisher.isOwn}
-                          />
-                        );
-                      })()}
-                    </div>
-                    <p className="text-[11px] text-[var(--eye-text-secondary)] mt-0.5">
-                      {event.date} {'\u00b7'} {event.type}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
+        {memoriesTruncated && (
+          <div className="relative shrink-0 border-b border-[var(--hairline)] bg-[var(--paper-2)] px-[var(--page-gutter)] py-2">
+            <p className="v2-caption">
+              回忆太多，这里只加载了最近
+              <span className="font-semibold tabular-nums text-[var(--ink)]"> {memories.length} </span>
+              条。更早的记录仍然保存在云端，没有被删除。
+            </p>
+          </div>
         )}
 
-        <OnThisDay refreshKey={memories.length} onOpenImage={setSelectedImage} />
-
-        {sortedMemories.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 px-6 animate-fade-in text-center">
-            <div className="w-24 h-24 rounded-full bg-primary/10 flex items-center justify-center mb-5">
-              <Heart className="w-10 h-10 text-primary/40" />
-            </div>
-            <h3 className="text-text-main dark:text-white text-xl font-bold mb-2">{'\u8fd8\u6ca1\u6709\u56de\u5fc6'}</h3>
-            <p className="text-sage text-sm mb-6">{'\u70b9\u51fb\u53f3\u4e0a\u89d2\u6309\u94ae\uff0c\u6dfb\u52a0\u7b2c\u4e00\u5f20\u7167\u7247\u56de\u5fc6'}</p>
-            <button
-              onClick={() => {
-                resetForm();
-                setIsUploadOpen(true);
-              }}
-              className="flex items-center gap-2 px-6 py-3 rounded-full bg-primary/10 text-primary font-semibold text-sm hover:bg-primary hover:text-white transition-all"
-            >
-              <Plus className="w-4 h-4" />
-              {'\u6dfb\u52a0\u7b2c\u4e00\u5f20'}
-            </button>
-          </div>
-        ) : viewMode === 'masonry' ? (
-          <div key="masonry" className="memory-masonry view-switch-enter">
-            {sortedMemories.map((memory, index) => (
-              <article
-                key={memory.id}
-                className={`memory-masonry-item scrapbook-polaroid polaroid-lift group transition-transform duration-300 animate-fade-in-up ${memory.rotation || ''} hover:rotate-0 hover:-translate-y-1`}
-                style={{ animationDelay: `${Math.min(index * 35, 260)}ms` }}
-              >
-                <div className="scrapbook-pin" />
-                <button className="w-full block overflow-hidden rounded-[4px]" onClick={() => setSelectedImage(memory.image)}>
-                  <MemoryPhoto
-                    src={memory.image}
-                    blur={memory.imageBlur}
-                    alt={memory.title}
-                    className="rounded-[4px] border border-stone-200/70 bg-[var(--eye-bg-secondary)] transition-transform duration-500 group-hover:scale-[1.02]"
-                  />
-                </button>
-
-                <div className="mt-3 px-0.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-text-main dark:text-white font-bold text-sm leading-snug">{memory.title}</p>
-                    {(() => {
-                      const publisher = resolvePublisher(memory);
-                      return (
-                        <PublisherBadge
-                          tag={publisher.tag}
-                          name={publisher.name}
-                          avatar={publisher.avatar}
-                          gender={publisher.gender}
-                          isOwn={publisher.isOwn}
-                        />
-                      );
-                    })()}
-                  </div>
-                  <p className="font-handwriting text-base text-sage mt-1 tracking-wide">
-                    {formatDisplayDate(memory.date)}
-                  </p>
-                </div>
-
-                {canEditMemory(memory) && (
-                  <div className="mt-3 flex justify-end gap-2">
-                    <button
-                      onClick={() => startEdit(memory.id)}
-                      className="p-2 bg-primary/10 text-primary rounded-full hover:bg-primary hover:text-white transition-all"
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(memory.id)}
-                      disabled={Boolean(deletingMemoryId)}
-                      className="p-2 bg-red-100 text-red-500 rounded-full hover:bg-red-500 hover:text-white transition-all"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                )}
-              </article>
-            ))}
-          </div>
-        ) : (
-          <div key="story" className="story-timeline view-switch-enter">
-            <div className="story-year-rail" aria-hidden />
-            {storyYearGroups.map((group, groupIndex) => {
-              const isActive = activeStoryYear === group.year;
-              const isCollapsed = Boolean(collapsedStoryYears[group.year]);
-              const memoryCount = yearMemoryCounts[group.year] || group.items.length;
-
-              return (
-                <section
-                  key={group.year}
-                  ref={(node) => { storyYearRefs.current[group.year] = node; }}
-                  className={`story-year-group animate-fade-in-up ${isActive ? 'is-active' : ''} ${isCollapsed ? 'is-collapsed' : ''}`}
-                  style={{ animationDelay: `${Math.min(groupIndex * 65, 360)}ms` }}
-                >
-                  <div className="story-year-group-col">
-                    <button
-                      type="button"
-                      onClick={() => toggleStoryYearCollapsed(group.year)}
-                      className="story-year-anchor-button story-year-anchor story-year-anchor-sticky"
-                      aria-expanded={!isCollapsed}
-                      aria-controls={`story-year-panel-${group.year}`}
-                      aria-label={`\u5c55\u5f00\u6216\u6536\u8d77 ${group.year} \u5e74`}
-                    >
-                      <div className={`story-year-badge ${isActive ? 'story-year-badge-active' : ''} ${isCollapsed ? 'story-year-badge-collapsed' : ''}`}>
-                        {yearCoverImages[group.year] && (
-                          <div
-                            className="story-year-badge-cover"
-                            style={{ backgroundImage: `url('${yearCoverImages[group.year]}')` }}
-                          />
-                        )}
-                        <span className="story-year-main">{group.yearShort}</span>
-                        <span className="story-year-sub">{group.year}</span>
-                        <span className="story-year-count">{memoryCount}</span>
-                        <span className="story-year-collapse-indicator" aria-hidden>
-                          {isCollapsed ? '+' : '-'}
-                        </span>
-                      </div>
-                    </button>
-                  </div>
-
-                  <div
-                    id={`story-year-panel-${group.year}`}
-                    className={`story-year-group-content ${isCollapsed ? 'is-collapsed' : ''}`}
+        <div
+          ref={timelineScrollRef}
+          className="timeline-scroll-surface hide-scrollbar flex-1 overflow-y-auto px-[var(--page-gutter)] pb-28 pt-4"
+        >
+          {viewMode === 'story' && storyYearOrder.length > 1 && (
+            <div className="story-year-quicknav">
+              {storyYearOrder.map((year) => {
+                const isActive = activeStoryYear === year;
+                const isCollapsed = Boolean(collapsedStoryYears[year]);
+                return (
+                  <button
+                    key={year}
+                    type="button"
+                    onClick={() => (isActive ? toggleStoryYearCollapsed(year) : scrollToStoryYear(year))}
+                    className={`v2-chip shrink-0 ${isActive ? 'is-active' : ''} ${isCollapsed ? 'opacity-70' : ''}`}
+                    aria-label={`跳转到 ${year} 年`}
                   >
-                    {isCollapsed ? (
+                    <span className="v2-num">{year}</span>
+                    <span className="tabular-nums opacity-70">{yearMemoryCounts[year] || 0}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {viewMode === 'masonry' && milestoneEvents.length > 0 && (
+            <motion.section
+              variants={enter}
+              initial="hidden"
+              animate="visible"
+              className="v2-card mb-5 p-4"
+            >
+              <div className="flex items-center gap-2">
+                <Sparkles className="size-4 text-[var(--sage-500)]" strokeWidth={1.75} />
+                <h3 className="v2-subtitle">纪念日节点</h3>
+              </div>
+              <div className="mt-3 flex flex-col gap-3">
+                {milestoneEvents.map((event) => (
+                  <div key={event.id} className="flex items-start gap-3">
+                    <span aria-hidden className="mt-1.5 size-2 shrink-0 rounded-full bg-[var(--sage-500)]" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="truncate text-[15px] font-semibold leading-snug text-[var(--ink)]">
+                          {event.title}
+                        </p>
+                        {(() => {
+                          const publisher = resolvePublisher(event as any);
+                          return (
+                            <PublisherBadge
+                              tag={publisher.tag}
+                              name={publisher.name}
+                              avatar={publisher.avatar}
+                              gender={publisher.gender}
+                              isOwn={publisher.isOwn}
+                            />
+                          );
+                        })()}
+                      </div>
+                      <p className="v2-caption mt-0.5">
+                        <span className="v2-num">{event.date}</span> · {event.type}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </motion.section>
+          )}
+
+          <OnThisDay refreshKey={memories.length} onOpenImage={setSelectedImage} />
+
+          {sortedMemories.length === 0 ? (
+            <div className="v2-empty mt-10">
+              <span className="flex size-16 items-center justify-center rounded-full bg-[var(--sage-50)] text-[var(--sage-500)]">
+                <Heart className="size-7" strokeWidth={1.75} aria-hidden />
+              </span>
+              <h3 className="v2-empty-title">还没有回忆</h3>
+              <p className="v2-empty-body">点击右上角按钮，添加第一张照片回忆</p>
+              <button
+                onClick={() => {
+                  resetForm();
+                  setIsUploadOpen(true);
+                }}
+                className="v2-btn v2-btn-secondary mt-3"
+              >
+                <Plus className="size-4" strokeWidth={1.75} />
+                添加第一张
+              </button>
+            </div>
+          ) : viewMode === 'masonry' ? (
+            <motion.div
+              key="masonry"
+              variants={enter}
+              initial="hidden"
+              animate="visible"
+              className="memory-masonry"
+            >
+              {sortedMemories.map((memory, index) => (
+                <motion.article
+                  key={memory.id}
+                  variants={stagger(Math.min(index, 8))}
+                  initial="hidden"
+                  animate="visible"
+                  className="memory-masonry-item"
+                >
+                  <div
+                    className={`v2-card group p-3 ${memory.rotation || ''} hover:rotate-0 hover:-translate-y-1`}
+                  >
+                    <button
+                      className="block w-full overflow-hidden rounded-[var(--r-sm)]"
+                      onClick={() => setSelectedImage(memory.image)}
+                    >
+                      <MemoryPhoto
+                        src={memory.image}
+                        blur={memory.imageBlur}
+                        alt={memory.title}
+                        className="bg-[var(--paper-3)] transition-transform duration-500 group-hover:scale-[1.02]"
+                      />
+                    </button>
+
+                    <div className="mt-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">{memory.title}</p>
+                        {(() => {
+                          const publisher = resolvePublisher(memory);
+                          return (
+                            <PublisherBadge
+                              tag={publisher.tag}
+                              name={publisher.name}
+                              avatar={publisher.avatar}
+                              gender={publisher.gender}
+                              isOwn={publisher.isOwn}
+                            />
+                          );
+                        })()}
+                      </div>
+                      <p className="mt-1 text-[15px] text-[var(--ink-2)]">
+                        <span className="v2-num">{formatDisplayDate(memory.date)}</span>
+                      </p>
+                    </div>
+
+                    {canEditMemory(memory) && (
+                      <div className="mt-3 flex justify-end gap-2">
+                        <button onClick={() => startEdit(memory.id)} className="v2-icon-btn">
+                          <Edit2 className="size-4" strokeWidth={1.75} />
+                        </button>
+                        <button
+                          onClick={() => handleDelete(memory.id)}
+                          disabled={Boolean(deletingMemoryId)}
+                          className="v2-icon-btn"
+                          style={{ color: 'var(--danger)' }}
+                        >
+                          <Trash2 className="size-4" strokeWidth={1.75} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </motion.article>
+              ))}
+            </motion.div>
+          ) : (
+            <div key="story" className="story-timeline">
+              <div className="story-year-rail" aria-hidden />
+              {storyYearGroups.map((group, groupIndex) => {
+                const isActive = activeStoryYear === group.year;
+                const isCollapsed = Boolean(collapsedStoryYears[group.year]);
+                const memoryCount = yearMemoryCounts[group.year] || group.items.length;
+
+                return (
+                  <motion.section
+                    key={group.year}
+                    ref={(node) => { storyYearRefs.current[group.year] = node; }}
+                    variants={stagger(Math.min(groupIndex, 5))}
+                    initial="hidden"
+                    animate="visible"
+                    className={`story-year-group ${isActive ? 'is-active' : ''} ${isCollapsed ? 'is-collapsed' : ''}`}
+                  >
+                    <div className="story-year-group-col">
                       <button
                         type="button"
                         onClick={() => toggleStoryYearCollapsed(group.year)}
-                        className="story-year-collapsed-summary"
+                        className="story-year-anchor-button story-year-anchor story-year-anchor-sticky"
+                        aria-expanded={!isCollapsed}
+                        aria-controls={`story-year-panel-${group.year}`}
+                        aria-label={`展开或收起 ${group.year} 年`}
                       >
-                        {memoryCount} {'\u6761\u56de\u5fc6'}
-                      </button>
-                    ) : (
-                      group.items.map((entry) => (
-                        <article
-                          key={entry.memory.id}
-                          className="story-memory-row animate-fade-in-up"
-                          style={{ animationDelay: `${Math.min(entry.index * 40, 340)}ms` }}
+                        <div
+                          className={`relative flex size-12 flex-col items-center justify-center rounded-full border border-[var(--hairline)] bg-[var(--paper-2)] text-[16px] text-[var(--ink)] shadow-[var(--shadow-card)] ${
+                            isActive ? 'ring-2 ring-[var(--sage-500)]' : ''
+                          } ${isCollapsed ? 'opacity-80' : ''}`}
                         >
-                          <div className="story-memory-marker">
-                            <div className={`story-year-dot ${isActive ? 'story-year-dot-active' : ''}`} />
-                          </div>
+                          {yearCoverImages[group.year] && (
+                            <div
+                              className="pointer-events-none absolute inset-0 overflow-hidden rounded-full bg-cover bg-center opacity-15"
+                              style={{ backgroundImage: `url('${yearCoverImages[group.year]}')` }}
+                            />
+                          )}
+                          <span className="v2-num relative leading-none">{group.yearShort}</span>
+                          <span className="v2-micro relative mt-0.5 leading-none">{group.year}</span>
+                          <span className="absolute -bottom-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--sage-500)] px-1 text-[11px] font-semibold leading-none text-white">
+                            {memoryCount}
+                          </span>
+                          <span
+                            className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-[var(--sage-500)] text-[11px] leading-none text-white"
+                            aria-hidden
+                          >
+                            {isCollapsed ? '+' : '-'}
+                          </span>
+                        </div>
+                      </button>
+                    </div>
 
-                          <div className={`story-card group ${entry.memory.rotation || ''} hover:rotate-0`}>
-                            <button className="story-photo-wrap" onClick={() => setSelectedImage(entry.memory.image)}>
-                              <MemoryPhoto
-                                src={entry.memory.image}
-                                blur={entry.memory.imageBlur}
-                                alt={entry.memory.title}
-                                className="story-photo transition-transform duration-500 group-hover:scale-[1.015]"
+                    <div
+                      id={`story-year-panel-${group.year}`}
+                      className={`story-year-group-content ${isCollapsed ? 'is-collapsed' : ''}`}
+                    >
+                      {isCollapsed ? (
+                        <button
+                          type="button"
+                          onClick={() => toggleStoryYearCollapsed(group.year)}
+                          className="v2-card w-full px-4 py-3"
+                        >
+                          <span className="v2-caption block">{memoryCount} 条回忆</span>
+                        </button>
+                      ) : (
+                        group.items.map((entry) => (
+                          <motion.article
+                            key={entry.memory.id}
+                            variants={stagger(Math.min(entry.index, 8))}
+                            initial="hidden"
+                            animate="visible"
+                            className="story-memory-row"
+                          >
+                            <div className="story-memory-marker">
+                              <span
+                                className={`size-2.5 rounded-full border-2 ${
+                                  isActive
+                                    ? 'border-[var(--sage-500)] bg-[var(--sage-100)]'
+                                    : 'border-[var(--hairline)] bg-[var(--paper)]'
+                                }`}
                               />
-                            </button>
-
-                            <div className="story-card-body">
-                              <div className="flex items-start justify-between gap-2">
-                                <p className="text-text-main dark:text-white font-bold text-[15px] leading-snug">
-                                  {entry.memory.title}
-                                </p>
-                                {(() => {
-                                  const publisher = resolvePublisher(entry.memory);
-                                  return (
-                                    <PublisherBadge
-                                      tag={publisher.tag}
-                                      name={publisher.name}
-                                      avatar={publisher.avatar}
-                                      gender={publisher.gender}
-                                      isOwn={publisher.isOwn}
-                                    />
-                                  );
-                                })()}
-                              </div>
-                              <p className="font-handwriting text-[18px] text-sage mt-1 tracking-wide">{entry.monthDay}</p>
-                              <p className="text-[11px] text-[var(--eye-text-secondary)] mt-1">
-                                {formatDisplayDate(entry.memory.date)}
-                              </p>
                             </div>
 
-                            {canEditMemory(entry.memory) && (
-                              <div className="mt-3 flex justify-end gap-2">
-                                <button
-                                  onClick={() => startEdit(entry.memory.id)}
-                                  className="p-2 bg-primary/10 text-primary rounded-full hover:bg-primary hover:text-white transition-all"
-                                >
-                                  <Edit2 className="w-4 h-4" />
-                                </button>
-                                <button
-                                  onClick={() => handleDelete(entry.memory.id)}
-                                  disabled={Boolean(deletingMemoryId)}
-                                  className="p-2 bg-red-100 text-red-500 rounded-full hover:bg-red-500 hover:text-white transition-all"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
+                            <div
+                              className={`v2-card group relative z-[1] p-3 ${entry.memory.rotation || ''} hover:rotate-0`}
+                            >
+                              <button
+                                className="block w-full overflow-hidden rounded-[var(--r-sm)] bg-[var(--paper-3)] p-1.5"
+                                onClick={() => setSelectedImage(entry.memory.image)}
+                              >
+                                <MemoryPhoto
+                                  src={entry.memory.image}
+                                  blur={entry.memory.imageBlur}
+                                  alt={entry.memory.title}
+                                  wrapperClassName="story-photo-box"
+                                  className="story-photo transition-transform duration-500 group-hover:scale-[1.015]"
+                                />
+                              </button>
+
+                              <div className="story-card-body">
+                                <div className="flex items-start justify-between gap-2">
+                                  <p className="text-[15px] font-semibold leading-snug text-[var(--ink)]">
+                                    {entry.memory.title}
+                                  </p>
+                                  {(() => {
+                                    const publisher = resolvePublisher(entry.memory);
+                                    return (
+                                      <PublisherBadge
+                                        tag={publisher.tag}
+                                        name={publisher.name}
+                                        avatar={publisher.avatar}
+                                        gender={publisher.gender}
+                                        isOwn={publisher.isOwn}
+                                      />
+                                    );
+                                  })()}
+                                </div>
+                                <p className="mt-1 text-[18px] text-[var(--ink-2)]">
+                                  <span className="v2-num">{entry.monthDay}</span>
+                                </p>
+                                <p className="v2-micro mt-1">
+                                  <span className="v2-num">{formatDisplayDate(entry.memory.date)}</span>
+                                </p>
                               </div>
-                            )}
-                          </div>
-                        </article>
-                      ))
-                    )}
-                  </div>
-                </section>
-              );
-            })}
-          </div>
-        )}
-      </div>
 
-      <Modal
-        isOpen={isUploadOpen}
-        onClose={() => {
-          setIsUploadOpen(false);
-          resetForm();
-        }}
-        title={editingMemory ? '\u7f16\u8f91\u56de\u5fc6' : '\u6dfb\u52a0\u56de\u5fc6'}
-      >
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <div>
-            <label className="block text-sm font-medium text-sage mb-1">{'\u7167\u7247'}</label>
-            {imageUrl ? (
-              <div className="relative rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800">
-                <img src={imageUrl} alt="preview" className="w-full h-56 object-contain bg-[var(--eye-bg-secondary)]" />
-                <button
-                  type="button"
-                  onClick={() => setImageUrl('')}
-                  className="absolute top-2 right-2 w-8 h-8 rounded-full bg-red-500 text-white flex items-center justify-center"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            ) : (
-              <div>
-                <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileSelect} className="hidden" />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={isUploading}
-                  className="w-full h-32 rounded-xl border-2 border-dashed border-sage/30 bg-gray-50 dark:bg-white/5 flex flex-col items-center justify-center gap-2 text-sage hover:border-primary hover:text-primary transition-all disabled:opacity-50"
-                >
-                  {isUploading ? (
-                    <>
-                      <Loader className="w-8 h-8 animate-spin" />
-                      <span className="text-sm">{'\u5904\u7406\u4e2d...'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <ImageIcon className="w-8 h-8" />
-                      <span className="text-sm font-medium">{'\u70b9\u51fb\u9009\u62e9\u7167\u7247'}</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
-            {uploadError && <p className="text-red-500 text-sm mt-1">{uploadError}</p>}
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-sage mb-1">{'\u6807\u9898'}</label>
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={'\u4f8b\u5982\uff1a\u7b2c\u4e00\u6b21\u770b\u7535\u5f71'}
-              className="w-full rounded-xl bg-gray-50 dark:bg-white/5 border-none p-3 text-text-main dark:text-white focus:ring-2 focus:ring-primary/50"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-sage mb-1">{'\u65e5\u671f'}</label>
-            <div className="relative">
-              <input
-                type="date"
-                required
-                value={date}
-                onChange={(e) => handleDateChange(e.target.value)}
-                min={getMinDate()}
-                max={getMaxDate()}
-                className={`w-full rounded-xl bg-gray-50 dark:bg-white/5 border-none p-3 pl-10 text-text-main dark:text-white focus:ring-2 ${
-                  dateError ? 'focus:ring-red-500/50 ring-2 ring-red-500/50' : 'focus:ring-primary/50'
-                }`}
-              />
-              <CalendarIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sage" />
-            </div>
-            {detectedDateTime && parseTimelineDate(detectedDateTime) > 0 && (
-              <p className="text-[11px] text-sage mt-1">
-                {'\u5df2\u81ea\u52a8\u8bc6\u522b\u62cd\u6444\u65f6\u95f4\uff1a'}{new Date(parseTimelineDate(detectedDateTime)).toLocaleString('zh-CN')}
-              </p>
-            )}
-            {dateError && (
-              <p className="text-red-500 text-xs mt-1 flex items-center gap-1">
-                <AlertCircle className="w-3 h-3" />
-                {dateError}
-              </p>
-            )}
-          </div>
-
-          <button
-            type="submit"
-            disabled={!imageUrl || isUploading || isSavingMemory}
-            className="w-full mt-2 bg-primary hover:bg-[#7a8a4b] text-white font-bold h-12 rounded-xl shadow-lg shadow-primary/30 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isSavingMemory ? '\u4fdd\u5b58\u4e2d...' : editingMemory ? '\u4fdd\u5b58\u4fee\u6539' : '\u4fdd\u5b58\u56de\u5fc6'}
-          </button>
-        </form>
-      </Modal>
-
-      <Modal
-        isOpen={isBatchModalOpen}
-        onClose={() => {
-          if (isBatchUploading) return;
-          setIsBatchModalOpen(false);
-          resetBatchSelection();
-        }}
-        title={'\u6279\u91cf\u4e0a\u4f20\u56de\u5fc6'}
-      >
-        <div className="flex flex-col gap-4">
-          {batchPreviewUrls.length > 0 && (
-            <div className="grid grid-cols-3 gap-2 max-h-72 overflow-y-auto hide-scrollbar pr-1">
-              {batchPreviewUrls.map((url, index) => (
-                <div key={`${url}-${index}`} className="relative overflow-hidden rounded-xl bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)]">
-                  <img
-                    src={url}
-                    alt={`batch-${index + 1}`}
-                    className="w-full h-24 object-cover"
-                    loading="lazy"
-                  />
-                </div>
-              ))}
+                              {canEditMemory(entry.memory) && (
+                                <div className="mt-3 flex justify-end gap-2">
+                                  <button onClick={() => startEdit(entry.memory.id)} className="v2-icon-btn">
+                                    <Edit2 className="size-4" strokeWidth={1.75} />
+                                  </button>
+                                  <button
+                                    onClick={() => handleDelete(entry.memory.id)}
+                                    disabled={Boolean(deletingMemoryId)}
+                                    className="v2-icon-btn"
+                                    style={{ color: 'var(--danger)' }}
+                                  >
+                                    <Trash2 className="size-4" strokeWidth={1.75} />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </motion.article>
+                        ))
+                      )}
+                    </div>
+                  </motion.section>
+                );
+              })}
             </div>
           )}
+        </div>
 
-          <div className="rounded-xl bg-primary/5 border border-primary/15 p-3 text-sm text-sage">
-            <p className="font-semibold text-[var(--eye-text-primary)]">
-              {'\u5df2\u9009\u62e9'} {batchFiles.length} {'\u5f20\u56fe\u7247'}
-            </p>
-            <p className="mt-1 text-xs">
-              {'\u4fdd\u5b58\u540e\u4f1a\u81ea\u52a8\u538b\u7f29\u3001\u8bc6\u522b\u62cd\u6444\u65e5\u671f\u5e76\u6279\u91cf\u751f\u6210\u56de\u5fc6'}
-            </p>
-          </div>
+        <Modal
+          isOpen={isUploadOpen}
+          onClose={() => {
+            setIsUploadOpen(false);
+            resetForm();
+          }}
+          title={editingMemory ? '编辑回忆' : '添加回忆'}
+        >
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            <div>
+              <label className="v2-caption mb-1 block">照片</label>
+              {imageUrl ? (
+                <div className="relative overflow-hidden rounded-[var(--r-sm)] bg-[var(--paper-3)]">
+                  <img src={imageUrl} alt="preview" className="h-56 w-full bg-[var(--paper-3)] object-contain" />
+                  <button
+                    type="button"
+                    onClick={() => setImageUrl('')}
+                    className="v2-icon-btn absolute right-2 top-2"
+                    style={{ color: 'var(--danger)' }}
+                  >
+                    <X className="size-4" strokeWidth={1.75} />
+                  </button>
+                </div>
+              ) : (
+                <div>
+                  <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileSelect} className="hidden" />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isUploading}
+                    className="v2-card flex h-32 w-full flex-col items-center justify-center gap-2 text-[var(--ink-2)] disabled:opacity-50"
+                  >
+                    {isUploading ? (
+                      <>
+                        <Loader className="size-8 animate-spin" />
+                        <span className="v2-caption">处理中...</span>
+                      </>
+                    ) : (
+                      <>
+                        <ImageIcon className="size-8" />
+                        <span className="v2-caption">点击选择照片</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+              {uploadError && <p className="v2-field-error">{uploadError}</p>}
+            </div>
 
-          {isBatchUploading && batchProgress.total > 0 && (
-            <div className="rounded-xl border border-[var(--eye-border)] p-3">
-              <div className="flex items-center justify-between text-xs text-sage mb-1">
-                <span className="font-semibold">{'\u6b63\u5728\u4e0a\u4f20...'}</span>
-                <span className="tabular-nums font-bold text-primary">
-                  {Math.min(batchProgress.current, batchProgress.total)}/{batchProgress.total}
-                </span>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-sage-light/30 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-primary transition-all duration-300"
+            <div>
+              <label className="v2-caption mb-1 block">标题</label>
+              <input
+                type="text"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="例如：第一次看电影"
+                className="v2-input"
+              />
+            </div>
+
+            <div>
+              <label className="v2-caption mb-1 block">日期</label>
+              <div className="relative">
+                <input
+                  type="date"
+                  required
+                  value={date}
+                  onChange={(e) => handleDateChange(e.target.value)}
+                  min={getMinDate()}
+                  max={getMaxDate()}
+                  className="v2-input"
                   style={{
-                    width: `${batchProgress.total > 0 ? Math.round((Math.min(batchProgress.current, batchProgress.total) / batchProgress.total) * 100) : 0}%`,
+                    paddingLeft: 40,
+                    ...(dateError ? { boxShadow: '0 0 0 2px var(--danger)' } : null),
                   }}
                 />
+                <CalendarIcon
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--ink-3)]"
+                  strokeWidth={1.75}
+                />
               </div>
+              {detectedDateTime && parseTimelineDate(detectedDateTime) > 0 && (
+                <p className="v2-micro mt-1">
+                  已自动识别拍摄时间：{new Date(parseTimelineDate(detectedDateTime)).toLocaleString('zh-CN')}
+                </p>
+              )}
+              {dateError && (
+                <p className="v2-field-error flex items-center gap-1">
+                  <AlertCircle className="size-3" />
+                  {dateError}
+                </p>
+              )}
             </div>
-          )}
 
-          <div className="flex gap-2">
             <button
-              type="button"
-              onClick={() => {
-                setIsBatchModalOpen(false);
-                resetBatchSelection();
-              }}
-              disabled={isBatchUploading}
-              className="flex-1 h-11 rounded-xl border border-[var(--eye-border)] text-[var(--eye-text-primary)] bg-[var(--eye-bg-secondary)] hover:bg-black/5 transition-all disabled:opacity-60"
+              type="submit"
+              disabled={!imageUrl || isUploading || isSavingMemory}
+              className="v2-btn v2-btn-primary mt-2 w-full"
             >
-              {'\u53d6\u6d88'}
+              {isSavingMemory ? '保存中...' : editingMemory ? '保存修改' : '保存回忆'}
             </button>
-            <button
-              type="button"
-              onClick={handleBatchUpload}
-              disabled={isBatchUploading || batchFiles.length === 0}
-              className="flex-1 h-11 rounded-xl bg-primary hover:bg-[#7a8a4b] text-white font-bold transition-all disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {isBatchUploading
-                ? '\u4e0a\u4f20\u4e2d...'
-                : `\u4fdd\u5b58 ${batchFiles.length} \u5f20\u56de\u5fc6`}
-            </button>
-          </div>
-        </div>
-      </Modal>
+          </form>
+        </Modal>
 
-      {selectedImage && (
-        <div
-          className="fixed inset-0 z-[60] bg-black/95 flex items-center justify-center p-4 animate-fade-in backdrop-blur-sm"
-          onClick={() => setSelectedImage(null)}
+        <Modal
+          isOpen={isBatchModalOpen}
+          onClose={() => {
+            if (isBatchUploading) return;
+            setIsBatchModalOpen(false);
+            resetBatchSelection();
+          }}
+          title="批量上传回忆"
         >
-          <button className="absolute top-6 right-6 p-3 text-white/40 hover:text-white transition-colors rounded-full hover:bg-white/10">
-            <X className="w-7 h-7" />
-          </button>
-          <div className="bg-white p-3 rounded-sm transform max-w-full max-h-full overflow-hidden animate-scale-up shadow-2xl">
-            <img
-              src={selectedImage}
-              alt="Full view"
-              className="max-w-full max-h-[80vh] object-contain"
-              onClick={(e) => e.stopPropagation()}
-            />
-          </div>
-        </div>
-      )}
+          <div className="flex flex-col gap-4">
+            {batchPreviewUrls.length > 0 && (
+              <div className="hide-scrollbar grid max-h-72 grid-cols-3 gap-2 overflow-y-auto pr-1">
+                {batchPreviewUrls.map((url, index) => (
+                  <div
+                    key={`${url}-${index}`}
+                    className="overflow-hidden rounded-[var(--r-sm)] border border-[var(--hairline)] bg-[var(--paper-3)]"
+                  >
+                    <img
+                      src={url}
+                      alt={`batch-${index + 1}`}
+                      className="h-24 w-full object-cover"
+                      loading="lazy"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
 
-      <ConfirmDialog
-        isOpen={Boolean(pendingDeleteMemoryId)}
-        title="确定要删除这条回忆吗？"
-        description="删除后将无法恢复，请确认是否继续。"
-        confirmText="确认删除"
-        cancelText="先保留"
-        confirmTone="danger"
-        loading={Boolean(deletingMemoryId)}
-        onCancel={() => setPendingDeleteMemoryId(null)}
-        onConfirm={confirmDeleteMemory}
-      />
-    </div>
+            <div className="rounded-[var(--r-sm)] bg-[var(--sage-50)] p-3">
+              <p className="v2-subtitle">
+                已选择 {batchFiles.length} 张图片
+              </p>
+              <p className="v2-caption mt-1">
+                保存后会自动压缩、识别拍摄日期并批量生成回忆
+              </p>
+            </div>
+
+            {isBatchUploading && batchProgress.total > 0 && (
+              <div className="rounded-[var(--r-sm)] border border-[var(--hairline)] p-3">
+                <div className="mb-1 flex items-center justify-between text-[13px] text-[var(--ink-2)]">
+                  <span className="font-semibold">正在上传...</span>
+                  <span className="font-semibold tabular-nums text-[var(--sage-700)]">
+                    {Math.min(batchProgress.current, batchProgress.total)}/{batchProgress.total}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--sage-100)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--sage-500)] transition-all duration-300"
+                    style={{
+                      width: `${batchProgress.total > 0 ? Math.round((Math.min(batchProgress.current, batchProgress.total) / batchProgress.total) * 100) : 0}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsBatchModalOpen(false);
+                  resetBatchSelection();
+                }}
+                disabled={isBatchUploading}
+                className="v2-btn v2-btn-secondary flex-1"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={handleBatchUpload}
+                disabled={isBatchUploading || batchFiles.length === 0}
+                className="v2-btn v2-btn-primary flex-1"
+              >
+                {isBatchUploading
+                  ? '上传中...'
+                  : `保存 ${batchFiles.length} 张回忆`}
+              </button>
+            </div>
+          </div>
+        </Modal>
+
+        {selectedImage && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: DURATION.enter, ease: EASE.out }}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/95 p-4 backdrop-blur-sm"
+            onClick={() => setSelectedImage(null)}
+          >
+            <button className="absolute right-6 top-6 rounded-full p-3 text-white/40 transition-colors hover:bg-white/10 hover:text-white">
+              <X className="size-7" strokeWidth={1.75} />
+            </button>
+            <div className="max-h-full max-w-full overflow-hidden rounded-[var(--r-sm)] bg-[var(--paper)] p-3 shadow-2xl">
+              <img
+                src={selectedImage}
+                alt="Full view"
+                className="max-h-[80vh] max-w-full object-contain"
+                onClick={(e) => e.stopPropagation()}
+              />
+            </div>
+          </motion.div>
+        )}
+
+        <ConfirmDialog
+          isOpen={Boolean(pendingDeleteMemoryId)}
+          title="确定要删除这条回忆吗？"
+          description="删除后将无法恢复，请确认是否继续。"
+          confirmText="确认删除"
+          cancelText="先保留"
+          confirmTone="danger"
+          loading={Boolean(deletingMemoryId)}
+          onCancel={() => setPendingDeleteMemoryId(null)}
+          onConfirm={confirmDeleteMemory}
+        />
+      </div>
+    </MotionConfig>
   );
 };
 

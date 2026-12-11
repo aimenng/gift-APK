@@ -1,5 +1,6 @@
 import { normalizeInviteCodeInput } from '@/shared/utils/inviteCode';
 import React, { useEffect, useMemo, useState } from 'react';
+import { MotionConfig, motion } from 'framer-motion';
 import {
   AlertCircle,
   ArrowLeft,
@@ -20,6 +21,7 @@ import { useToast } from '@/shared/ui/Toast';
 import { CuteLoadingScreen } from '@/shared/ui/CuteLoadingScreen';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { copyText } from '@/shared/utils/clipboard';
+import { enter } from '@/design/motion';
 
 interface ConnectionProps {
   onComplete: () => void;
@@ -51,7 +53,7 @@ export const ConnectionPage: React.FC<ConnectionProps> = ({ onComplete, onLogin,
   const [loadingText, setLoadingText] = useState('正在处理中...');
   const [showDisconnectConfirm, setShowDisconnectConfirm] = useState(false);
 
-    const displayInviteCode = currentUser?.invitationCode || appInviteCode;
+  const displayInviteCode = currentUser?.invitationCode || appInviteCode;
   const inviteCodeReady = !currentUser || Boolean(displayInviteCode);
   const normalizedInviteCodeInput = normalizeInviteCodeInput(inviteCodeInput);
 
@@ -175,289 +177,277 @@ export const ConnectionPage: React.FC<ConnectionProps> = ({ onComplete, onLogin,
   };
 
   return (
-    <div className="flex flex-col h-full w-full px-4 pt-safe-top pb-6 animate-fade-in-up overflow-y-auto hide-scrollbar relative">
-      <div className="absolute top-12 -right-16 w-44 h-44 rounded-full bg-primary/[0.08] blur-3xl pointer-events-none" />
-      <div className="absolute bottom-16 -left-16 w-40 h-40 rounded-full bg-rose-400/[0.08] blur-3xl pointer-events-none" />
-
-      <header className="relative z-10 flex items-center justify-between py-3">
-        <button
-          onClick={onBack}
-          className="size-10 rounded-xl bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)] text-[var(--eye-text-primary)] flex items-center justify-center hover:border-primary/30 transition-all"
-          title="返回"
-        >
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-
-        <div className="text-center">
-          <h1 className="text-[18px] font-bold text-[var(--eye-text-primary)]">关系绑定</h1>
-          <p className="text-xs text-[var(--eye-text-secondary)] mt-0.5">{connectionStatusText}</p>
-        </div>
-
-        <button
-          onClick={onLogin}
-          className="h-10 px-3 rounded-xl bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)] text-[var(--eye-text-secondary)] text-xs font-medium hover:text-primary hover:border-primary/30 transition-all"
-          title="账号设置"
-        >
-          账号
-        </button>
-      </header>
-
-      <section className="relative z-10 rounded-2xl border border-[var(--eye-border)] bg-eye-bg-secondary/70 p-3 mt-2">
-        {currentUser ? (
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-full border-2 border-white shadow-sm bg-stone-200 overflow-hidden relative shrink-0">
-              <div
-                className="absolute inset-0 bg-cover bg-center"
-                style={{ backgroundImage: `url('${currentUser.avatar || IMAGES.COFFEE}')` }}
-              />
-            </div>
-
-            <div className="flex-1 min-w-0">
-              <p className="text-[var(--eye-text-primary)] font-bold text-sm truncate">
-                {currentUser.name || currentUser.email.split('@')[0]}
-              </p>
-              <p className="text-[var(--eye-text-secondary)] text-xs truncate">{currentUser.email}</p>
-            </div>
-
-            <button
-              onClick={handleLogout}
-              disabled={Boolean(busyAction)}
-              className="size-9 rounded-xl bg-white/80 dark:bg-white/10 text-sage hover:text-red-500 transition-all flex items-center justify-center border border-[var(--eye-border)]"
-              title="退出登录"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary shrink-0">
-              <Shield className="w-5 h-5" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-[var(--eye-text-primary)] font-bold text-sm">登录后开启关系绑定</p>
-              <p className="text-[var(--eye-text-secondary)] text-xs">支持邮箱验证码注册、登录与重置密码</p>
-            </div>
-            <button
-              onClick={onLogin}
-              className="h-9 px-3 rounded-xl bg-primary text-white text-xs font-bold hover:bg-[#7a8a4b] transition-all"
-            >
-              登录
-            </button>
-          </div>
-        )}
-      </section>
-
-      <section className="relative z-10 rounded-2xl border border-[var(--eye-border)] bg-white/70 dark:bg-black/20 p-4 mt-3">
-        <div className="flex items-center justify-between mb-3">
-          <p className="text-[var(--eye-text-primary)] font-bold text-base">邀请码状态</p>
-          <span
-            className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
-              isConnected ? 'bg-green-100 text-green-600' : 'bg-amber-100 text-amber-700'
-            }`}
-          >
-            {isConnected ? '已绑定' : '未绑定'}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <div className="rounded-xl border border-[var(--eye-border)] bg-eye-bg-primary/70 p-3">
-            <p className="text-[11px] text-[var(--eye-text-secondary)] mb-1">我的邀请码</p>
-            <p className="font-mono font-bold text-[var(--eye-text-primary)] tracking-[0.16em] text-sm">
-              {displayInviteCode || '生成中...'}
-            </p>
-          </div>
-          <div className="rounded-xl border border-[var(--eye-border)] bg-eye-bg-primary/70 p-3">
-            <p className="text-[11px] text-[var(--eye-text-secondary)] mb-1">已绑定邀请码</p>
-            <p className="font-mono font-bold text-[var(--eye-text-primary)] tracking-[0.16em] text-sm">
-              {boundInviteCode || '暂无'}
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 mt-3">
-          <button
-            onClick={handleCopyInviteCode}
-            disabled={!displayInviteCode}
-            className="h-10 rounded-xl bg-primary text-white font-semibold text-sm hover:bg-[#7a8a4b] transition-all active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-1.5"
-          >
-            <Copy className="w-4 h-4" />
-            复制邀请码
+    <MotionConfig reducedMotion="user">
+      <motion.div
+        variants={enter}
+        initial="hidden"
+        animate="visible"
+        className="v2-page flex h-full w-full flex-col overflow-y-auto hide-scrollbar"
+      >
+        <header className="v2-page-header">
+          <button onClick={onBack} className="v2-icon-btn" title="返回">
+            <ArrowLeft className="size-5" strokeWidth={1.75} aria-hidden />
           </button>
-          <button
-            onClick={requestDisconnect}
-            disabled={!isConnected}
-            className="h-10 rounded-xl border border-red-200 bg-red-50 text-red-500 font-semibold text-sm hover:bg-red-100 transition-all active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-1.5"
-          >
-            <Unlink2 className="w-4 h-4" />
-            解除绑定
-          </button>
-        </div>
-      </section>
 
-      {currentUser && pendingBindingRequests.length > 0 && (
-        <section className="relative z-10 rounded-2xl border border-[var(--eye-border)] bg-white/70 dark:bg-black/20 p-4 mt-3 space-y-3">
-          <div className="flex items-center justify-between">
-            <p className="text-[var(--eye-text-primary)] font-bold text-base">待你确认的绑定请求</p>
-            <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">
-              {pendingBindingRequests.length}
-            </span>
+          <div className="text-center">
+            <h1 className="v2-title">关系绑定</h1>
+            <p className="v2-caption mt-0.5">{connectionStatusText}</p>
           </div>
 
-          {pendingBindingRequests.map((request) => (
-            <div
-              key={request.id}
-              className="rounded-xl border border-[var(--eye-border)] bg-eye-bg-primary/70 p-3"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[var(--eye-text-primary)] truncate">
-                    {request.requester.name || request.requester.email}
+          <button
+            onClick={onLogin}
+            className="v2-btn v2-btn-secondary !min-h-0 !h-10 !px-3 !text-[13px]"
+            title="账号设置"
+          >
+            账号
+          </button>
+        </header>
+
+        <div className="v2-page-body flex flex-1 flex-col">
+          <section className="v2-card p-4">
+            {currentUser ? (
+              <div className="flex items-center gap-3">
+                <div
+                  className="v2-avatar v2-avatar-md"
+                  style={{ backgroundImage: `url('${currentUser.avatar || IMAGES.COFFEE}')` }}
+                />
+
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[15px] font-semibold text-[var(--ink)]">
+                    {currentUser.name || currentUser.email.split('@')[0]}
                   </p>
-                  <p className="text-xs text-[var(--eye-text-secondary)] truncate">{request.requester.email}</p>
+                  <p className="v2-caption truncate">{currentUser.email}</p>
                 </div>
-                <span className="text-[10px] text-[var(--eye-text-secondary)] whitespace-nowrap">
-                  {new Date(request.createdAt).toLocaleString()}
-                </span>
-              </div>
 
-              <div className="mt-2 text-xs text-[var(--eye-text-secondary)]">
-                对方输入的邀请码：<span className="font-mono tracking-[0.15em]">{request.inviteCode}</span>
-              </div>
-
-              <div className="mt-3 grid grid-cols-2 gap-2">
                 <button
-                  type="button"
-                  onClick={() => handleRespondBindingRequest(request.id, 'reject')}
+                  onClick={handleLogout}
                   disabled={Boolean(busyAction)}
-                  className="h-10 rounded-xl border border-red-200 bg-red-50 text-red-500 font-semibold text-sm hover:bg-red-100 transition-all disabled:opacity-50"
+                  className="v2-icon-btn"
+                  title="退出登录"
                 >
-                  拒绝
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleRespondBindingRequest(request.id, 'accept')}
-                  disabled={Boolean(busyAction)}
-                  className="h-10 rounded-xl bg-primary text-white font-semibold text-sm hover:bg-[#7a8a4b] transition-all disabled:opacity-50"
-                >
-                  同意绑定
+                  <LogOut className="size-4" strokeWidth={1.75} aria-hidden />
                 </button>
               </div>
+            ) : (
+              <div className="flex items-center gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--sage-100)] text-[var(--sage-500)]">
+                  <Shield className="size-5" strokeWidth={1.75} aria-hidden />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] font-semibold text-[var(--ink)]">登录后开启关系绑定</p>
+                  <p className="v2-caption">支持邮箱验证码注册、登录与重置密码</p>
+                </div>
+                <button
+                  onClick={onLogin}
+                  className="v2-btn v2-btn-primary !min-h-0 !h-10 !px-3 !text-[13px]"
+                >
+                  登录
+                </button>
+              </div>
+            )}
+          </section>
+
+          <section className="v2-card mt-3 p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <p className="v2-subtitle">邀请码状态</p>
+              <span
+                className={`v2-badge ${isConnected ? '' : '!bg-[var(--paper-3)] !text-[var(--ink)]'}`}
+              >
+                {isConnected ? '已绑定' : '未绑定'}
+              </span>
             </div>
-          ))}
-        </section>
-      )}
 
-      <section className="relative z-10 mt-3">
-        <button
-          onClick={() => setExpandedManage((x) => !x)}
-          className="w-full h-11 rounded-xl border border-[var(--eye-border)] bg-[var(--eye-bg-secondary)] text-[var(--eye-text-primary)] font-medium flex items-center justify-center gap-2"
-        >
-          <Link2 className="w-4 h-4 text-primary" />
-          {expandedManage ? '收起更换绑定面板' : '展开更换绑定面板'}
-          <ChevronDown className={`w-4 h-4 transition-transform ${expandedManage ? 'rotate-180' : ''}`} />
-        </button>
-
-        {expandedManage && (
-          <div className="rounded-2xl border border-[var(--eye-border)] bg-white/70 dark:bg-black/20 p-4 mt-2">
-            <div className="flex items-start gap-3 mb-3">
-              <div className="size-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                <Mail className="w-5 h-5" />
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-[var(--r-sm)] bg-[var(--paper)] p-3">
+                <p className="v2-micro mb-1">我的邀请码</p>
+                <p className="font-mono text-[15px] font-semibold tracking-[0.16em] text-[var(--ink)]">
+                  {displayInviteCode || '生成中...'}
+                </p>
               </div>
-              <div>
-                <p className="text-[var(--eye-text-primary)] font-bold">绑定新的邀请码</p>
-                <p className="text-[var(--eye-text-secondary)] text-xs mt-0.5">
-                  输入对方邀请码后，会在对方应用的消息中心显示确认请求
+              <div className="rounded-[var(--r-sm)] bg-[var(--paper)] p-3">
+                <p className="v2-micro mb-1">已绑定邀请码</p>
+                <p className="font-mono text-[15px] font-semibold tracking-[0.16em] text-[var(--ink)]">
+                  {boundInviteCode || '暂无'}
                 </p>
               </div>
             </div>
 
-            {isConnected && (
-              <div className="rounded-xl bg-amber-50 border border-amber-200 text-amber-700 text-xs p-3 mb-3">
-                你当前已绑定，请先点击上方“解除绑定”，再绑定下一个邀请码。
-              </div>
-            )}
-
-            {!inviteCodeReady && currentUser && (
-              <div className="rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-xs p-3 mb-3">
-                账号信息仍在同步中，你仍可直接发起绑定请求；邀请码将自动补齐。
-              </div>
-            )}
-
-            <div className="relative">
-              <input
-                className={`w-full h-12 rounded-xl bg-[var(--eye-bg-primary)] border-2 ${
-                  error ? 'border-red-500' : 'border-transparent'
-                } focus:border-primary focus:ring-0 text-[var(--eye-text-primary)] text-center font-mono placeholder:font-sans transition-all placeholder:text-sage/40`}
-                placeholder={isConnected ? '请先解除绑定' : '输入邀请码'}
-                type="text"
-                value={inviteCodeInput}
-                disabled={isConnected || Boolean(busyAction)}
-                onChange={(e) => {
-                  setInviteCodeInput(normalizeInviteCodeInput(e.target.value));
-                  setError('');
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !busyAction) handleJoin();
-                }}
-              />
-
+            <div className="mt-3 grid grid-cols-2 gap-2">
               <button
-                onClick={handleJoin}
-                className="absolute right-2 top-2 bottom-2 aspect-square rounded-lg bg-white dark:bg-[#344026] text-sage hover:text-primary hover:bg-primary/10 active:bg-primary active:text-white transition-all duration-200 flex items-center justify-center shadow-sm disabled:opacity-50"
-                disabled={!normalizedInviteCodeInput || isConnected || Boolean(busyAction)}
-                title="发送请求"
+                onClick={handleCopyInviteCode}
+                disabled={!displayInviteCode}
+                className="v2-btn v2-btn-secondary w-full !min-h-0 !h-10 !px-3 !text-[13px]"
               >
-                {busyAction === 'connect' ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                ) : (
-                  <ArrowRight className="w-5 h-5" />
-                )}
+                <Copy className="size-4" strokeWidth={1.75} aria-hidden />
+                复制邀请码
+              </button>
+              <button
+                onClick={requestDisconnect}
+                disabled={!isConnected}
+                className="v2-btn v2-btn-secondary w-full !min-h-0 !h-10 !px-3 !text-[13px] !text-[var(--danger)]"
+              >
+                <Unlink2 className="size-4" strokeWidth={1.75} aria-hidden />
+                解除绑定
               </button>
             </div>
+          </section>
 
-            {error && (
-              <div className="flex items-center gap-2 mt-2 text-red-500 text-sm">
-                <AlertCircle className="w-4 h-4" />
-                <span>{error}</span>
+          {currentUser && pendingBindingRequests.length > 0 && (
+            <section className="v2-card mt-3 space-y-3 p-4">
+              <div className="flex items-center justify-between">
+                <p className="v2-subtitle">待你确认的绑定请求</p>
+                <span className="v2-badge">{pendingBindingRequests.length}</span>
+              </div>
+
+              {pendingBindingRequests.map((request) => (
+                <div key={request.id} className="rounded-[var(--r-sm)] bg-[var(--paper)] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-[15px] font-semibold text-[var(--ink)]">
+                        {request.requester.name || request.requester.email}
+                      </p>
+                      <p className="v2-caption truncate">{request.requester.email}</p>
+                    </div>
+                    <span className="v2-micro whitespace-nowrap">
+                      {new Date(request.createdAt).toLocaleString()}
+                    </span>
+                  </div>
+
+                  <div className="v2-caption mt-2">
+                    对方输入的邀请码：<span className="font-mono tracking-[0.15em]">{request.inviteCode}</span>
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleRespondBindingRequest(request.id, 'reject')}
+                      disabled={Boolean(busyAction)}
+                      className="v2-btn v2-btn-secondary w-full !min-h-0 !h-10 !px-3 !text-[13px] !text-[var(--danger)]"
+                    >
+                      拒绝
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRespondBindingRequest(request.id, 'accept')}
+                      disabled={Boolean(busyAction)}
+                      className="v2-btn v2-btn-primary w-full !min-h-0 !h-10 !px-3 !text-[13px]"
+                    >
+                      同意绑定
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
+
+          <section className="mt-3">
+            <button
+              onClick={() => setExpandedManage((x) => !x)}
+              className="v2-btn v2-btn-secondary w-full !min-h-0 !h-11"
+            >
+              <Link2 className="size-4 text-[var(--sage-500)]" strokeWidth={1.75} aria-hidden />
+              {expandedManage ? '收起更换绑定面板' : '展开更换绑定面板'}
+              <ChevronDown
+                className={`size-4 transition-transform ${expandedManage ? 'rotate-180' : ''}`}
+                strokeWidth={1.75}
+                aria-hidden
+              />
+            </button>
+
+            {expandedManage && (
+              <div className="v2-card mt-2 p-4">
+                <div className="mb-3 flex items-start gap-3">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-[var(--r-sm)] bg-[var(--sage-100)] text-[var(--sage-500)]">
+                    <Mail className="size-5" strokeWidth={1.75} aria-hidden />
+                  </div>
+                  <div>
+                    <p className="v2-subtitle">绑定新的邀请码</p>
+                    <p className="v2-caption mt-0.5">
+                      输入对方邀请码后，会在对方应用的消息中心显示确认请求
+                    </p>
+                  </div>
+                </div>
+
+                {isConnected && (
+                  <div className="mb-3 rounded-[var(--r-sm)] bg-[var(--amber-soft)] p-3 text-[13px] text-[var(--ink)]">
+                    你当前已绑定，请先点击上方“解除绑定”，再绑定下一个邀请码。
+                  </div>
+                )}
+
+                {!inviteCodeReady && currentUser && (
+                  <div className="mb-3 rounded-[var(--r-sm)] bg-[var(--sage-50)] p-3 text-[13px] text-[var(--ink)]">
+                    账号信息仍在同步中，你仍可直接发起绑定请求；邀请码将自动补齐。
+                  </div>
+                )}
+
+                <div className="relative">
+                  <input
+                    className="v2-input text-center !pr-12 !font-mono placeholder:font-sans disabled:opacity-50"
+                    placeholder={isConnected ? '请先解除绑定' : '输入邀请码'}
+                    type="text"
+                    value={inviteCodeInput}
+                    disabled={isConnected || Boolean(busyAction)}
+                    onChange={(e) => {
+                      setInviteCodeInput(normalizeInviteCodeInput(e.target.value));
+                      setError('');
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !busyAction) handleJoin();
+                    }}
+                  />
+
+                  <button
+                    onClick={handleJoin}
+                    className="v2-icon-btn absolute right-2 top-2 !size-8 !text-[var(--sage-500)] disabled:opacity-50"
+                    disabled={!normalizedInviteCodeInput || isConnected || Boolean(busyAction)}
+                    title="发送请求"
+                  >
+                    {busyAction === 'connect' ? (
+                      <Loader2 className="size-4 animate-spin" strokeWidth={1.75} aria-hidden />
+                    ) : (
+                      <ArrowRight className="size-4" strokeWidth={1.75} aria-hidden />
+                    )}
+                  </button>
+                </div>
+
+                {error && (
+                  <p role="alert" className="v2-field-error flex items-center gap-2">
+                    <AlertCircle className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+                    <span>{error}</span>
+                  </p>
+                )}
+
+                {!currentUser && (
+                  <button onClick={onLogin} className="v2-btn v2-btn-primary mt-3 w-full">
+                    先去登录账号
+                  </button>
+                )}
               </div>
             )}
+          </section>
 
-            {!currentUser && (
-              <button
-                onClick={onLogin}
-                className="w-full h-11 mt-3 rounded-xl bg-primary text-white font-semibold hover:bg-[#7a8a4b] transition-all"
-              >
-                先去登录账号
+          {!partner && (
+            <section className="mt-3">
+              <button onClick={onComplete} className="v2-btn v2-btn-ghost w-full !min-h-0 !h-11">
+                暂不绑定，先进入应用
               </button>
-            )}
-          </div>
-        )}
-      </section>
+            </section>
+          )}
+        </div>
 
-      {!partner && (
-        <section className="relative z-10 mt-3">
-          <button
-            onClick={onComplete}
-            className="w-full h-11 rounded-xl border border-[var(--eye-border)] bg-[var(--eye-bg-secondary)] text-[var(--eye-text-secondary)] font-medium hover:border-primary/30 hover:text-primary transition-all"
-          >
-            暂不绑定，先进入应用
-          </button>
-        </section>
-      )}
-
-      <ConfirmDialog
-        isOpen={showDisconnectConfirm}
-        title="确认解除当前绑定关系吗？"
-        description="解绑后你们将停止关系同步，后续可以重新绑定。"
-        confirmText="确认解绑"
-        cancelText="先不解绑"
-        confirmTone="danger"
-        loading={busyAction === 'disconnect'}
-        onCancel={() => setShowDisconnectConfirm(false)}
-        onConfirm={handleDisconnect}
-      />
-      <CuteLoadingScreen show={showSlowLoader} text={loadingText} />
-    </div>
+        <ConfirmDialog
+          isOpen={showDisconnectConfirm}
+          title="确认解除当前绑定关系吗？"
+          description="解绑后你们将停止关系同步，后续可以重新绑定。"
+          confirmText="确认解绑"
+          cancelText="先不解绑"
+          confirmTone="danger"
+          loading={busyAction === 'disconnect'}
+          onCancel={() => setShowDisconnectConfirm(false)}
+          onConfirm={handleDisconnect}
+        />
+        <CuteLoadingScreen show={showSlowLoader} text={loadingText} />
+      </motion.div>
+    </MotionConfig>
   );
 };
-

@@ -1,4 +1,6 @@
 import React, { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react';
+import { motion } from 'framer-motion';
+import { stagger } from '@/design/motion';
 import { useViewScope } from '@/shared/hooks/useViewScope';
 import { fetchWishPreview, readWishPreview, type WishLinkPreview } from './wishPreview';
 export { fetchWishPreview } from './wishPreview';
@@ -182,74 +184,91 @@ export const WishListModal: React.FC<WishListModalProps> = ({ isOpen, onClose })
   const done = wishes.filter((w) => w.completed);
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm animate-fade-in" onClick={onClose}>
+    <div className="v2-modal-backdrop" onClick={onClose}>
       <div
-        className="w-full max-w-lg max-h-[85vh] overflow-hidden rounded-t-3xl sm:rounded-3xl bg-[var(--eye-bg-primary)] shadow-2xl border border-[var(--eye-border)] flex flex-col"
+        className="v2-modal v2-page"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="愿望清单"
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--eye-border)]">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-primary" />
-            <h2 className="text-lg font-bold text-[var(--eye-text-primary)]">愿望清单</h2>
-            <span className="text-xs text-[var(--eye-text-secondary)]">{pending.length} 个待实现</span>
-          </div>
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10">
-            <X className="w-5 h-5 text-[var(--eye-text-secondary)]" />
-          </button>
-        </div>
+        <div className="v2-modal-handle" aria-hidden />
 
-        <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2">
-          {loading && <p className="text-center text-sm text-[var(--eye-text-secondary)] py-4">加载中...</p>}
+        <header className="v2-modal-header">
+          <div className="flex min-w-0 items-center gap-2">
+            <Sparkles className="size-5 shrink-0 text-[var(--sage-500)]" strokeWidth={1.75} aria-hidden />
+            <h2 className="v2-title truncate">愿望清单</h2>
+            <span className="v2-caption shrink-0">{pending.length} 个待实现</span>
+          </div>
+          <button type="button" onClick={onClose} className="v2-icon-btn" aria-label="关闭">
+            <X className="size-5" />
+          </button>
+        </header>
+
+        <div className="v2-modal-body">
+          {loading && <p className="v2-caption py-8 text-center">加载中...</p>}
 
           {!loading && wishes.length === 0 && (
-            <div className="text-center py-12">
-              <Sparkles className="w-10 h-10 mx-auto text-[var(--eye-text-secondary)] mb-3 opacity-40" />
-              <p className="text-sm text-[var(--eye-text-secondary)]">还没有愿望，添加第一个吧</p>
+            <div className="v2-empty">
+              <Sparkles className="size-10 text-[var(--ink-3)]" strokeWidth={1.5} aria-hidden />
+              <p className="v2-empty-body">还没有愿望，添加第一个吧</p>
             </div>
           )}
 
-          {pending.length > 0 && (
-            <p className="text-xs font-bold text-[var(--eye-text-secondary)] uppercase tracking-wide pt-1">待完成 ({pending.length})</p>
-          )}
-          {pending.map((wish) => (
-            <WishItem
-              key={wish.id}
-              wish={wish}
-              disabled={saving}
-              currentUserId={currentUser?.id}
-              onToggle={() => handleToggle(wish.id, wish.completed)}
-              onDelete={() => handleDelete(wish.id, wish.userId)}
-            />
-          ))}
+          <div className="flex flex-col gap-5">
+            {pending.length > 0 && (
+              <section>
+                <h3 className="v2-micro mb-2">待完成 ({pending.length})</h3>
+                <div className="flex flex-col gap-3">
+                  {pending.map((wish, index) => (
+                    <WishItem
+                      key={wish.id}
+                      wish={wish}
+                      index={index}
+                      disabled={saving}
+                      currentUserId={currentUser?.id}
+                      onToggle={() => handleToggle(wish.id, wish.completed)}
+                      onDelete={() => handleDelete(wish.id, wish.userId)}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
 
-          {done.length > 0 && (
-            <p className="text-xs font-bold text-[var(--eye-text-secondary)] uppercase tracking-wide pt-3">已完成 ({done.length})</p>
-          )}
-          {done.map((wish) => (
-            <WishItem
-              key={wish.id}
-              wish={wish}
-              disabled={saving}
-              currentUserId={currentUser?.id}
-              onToggle={() => handleToggle(wish.id, wish.completed)}
-              onDelete={() => handleDelete(wish.id, wish.userId)}
-            />
-          ))}
+            {done.length > 0 && (
+              <section>
+                <h3 className="v2-micro mb-2">已完成 ({done.length})</h3>
+                <div className="flex flex-col gap-3">
+                  {done.map((wish, index) => (
+                    <WishItem
+                      key={wish.id}
+                      wish={wish}
+                      index={index}
+                      disabled={saving}
+                      currentUserId={currentUser?.id}
+                      onToggle={() => handleToggle(wish.id, wish.completed)}
+                      onDelete={() => handleDelete(wish.id, wish.userId)}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
         </div>
 
         {currentUser?.id && (
-          <div className="px-4 py-3 border-t border-[var(--eye-border)] space-y-2">
+          <footer className="v2-modal-footer flex-col items-stretch">
             <input
               value={title}
               disabled={saving}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="想一起做的事..."
               maxLength={WISH_TITLE_MAX_LENGTH}
-              className="w-full rounded-xl px-3 py-2 text-sm bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)] text-[var(--eye-text-primary)] placeholder:text-[var(--eye-text-secondary)] focus:outline-none focus:ring-2 focus:ring-primary/30"
+              className="v2-input"
               onKeyDown={(e) => e.key === 'Enter' && !saving && handleAdd()}
             />
             <div className="flex items-center gap-2">
-              <div className="flex-1 relative">
+              <div className="relative min-w-0 flex-1">
                 <input
                   value={link}
                   disabled={saving}
@@ -257,43 +276,47 @@ export const WishListModal: React.FC<WishListModalProps> = ({ isOpen, onClose })
                   placeholder="粘贴小红书 / 抖音 / 地图链接（可选）"
                   maxLength={WISH_LINK_MAX_LENGTH}
                   inputMode="url"
-                  className="w-full rounded-xl px-3 py-2 pr-8 text-sm bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)] text-[var(--eye-text-primary)] placeholder:text-[var(--eye-text-secondary)] focus:outline-none focus:ring-2 focus:ring-primary/30"
+                  className="v2-input !pr-9"
                 />
                 {previewLoading && (
-                  <Loader2 className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-[var(--eye-text-secondary)]" />
+                  <Loader2
+                    className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-[var(--ink-3)]"
+                    aria-hidden
+                  />
                 )}
               </div>
               <button
+                type="button"
                 onClick={handleAdd}
                 disabled={saving || !title.trim()}
-                className="flex items-center gap-1 px-4 py-2 rounded-xl text-sm font-bold bg-primary text-white disabled:opacity-50 active:scale-95 transition-all"
+                className="v2-btn v2-btn-primary shrink-0"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="size-4" aria-hidden />
                 添加
               </button>
             </div>
             {draftPreview && (
-              <div className="flex items-center gap-2 rounded-xl px-2 py-1.5 bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)]">
+              <div className="flex items-center gap-2 rounded-[var(--r-sm)] bg-[var(--paper-3)] px-2 py-1.5">
                 {draftPreview.image ? (
                   <img
                     src={draftPreview.image}
                     alt=""
-                    className="w-9 h-9 rounded-lg object-cover bg-black/5 shrink-0"
+                    className="size-9 shrink-0 rounded-[var(--r-sm)] bg-[var(--paper-2)] object-cover"
                     referrerPolicy="no-referrer"
                     onError={(e) => {
                       (e.currentTarget as HTMLImageElement).style.display = 'none';
                     }}
                   />
                 ) : (
-                  <img src={draftPreview.favicon} alt="" className="w-4 h-4 shrink-0" referrerPolicy="no-referrer" />
+                  <img src={draftPreview.favicon} alt="" className="size-4 shrink-0" referrerPolicy="no-referrer" />
                 )}
                 <div className="min-w-0">
-                  <p className="text-[11px] font-bold text-[var(--eye-text-primary)] truncate">{draftPreview.title}</p>
-                  <p className="text-[10px] text-[var(--eye-text-secondary)] truncate">{draftPreview.host}</p>
+                  <p className="v2-caption truncate">{draftPreview.title}</p>
+                  <p className="v2-micro truncate">{draftPreview.host}</p>
                 </div>
               </div>
             )}
-          </div>
+          </footer>
         )}
       </div>
     </div>
@@ -327,11 +350,12 @@ const WishCardPreview: React.FC<{ link: string }> = ({ link }) => {
         href={safeHref}
         target="_blank"
         rel="noopener noreferrer"
-        className="flex items-center gap-1 text-[11px] text-primary hover:underline mt-1"
+        className="v2-caption mt-1 inline-flex items-center gap-1"
+        style={{ color: 'var(--sage-600)' }}
       >
-        <Link2 className="w-3 h-3" />
+        <Link2 className="size-3" aria-hidden />
         打开链接
-        <ExternalLink className="w-2.5 h-2.5" />
+        <ExternalLink className="size-2.5" aria-hidden />
       </a>
     );
   }
@@ -341,14 +365,14 @@ const WishCardPreview: React.FC<{ link: string }> = ({ link }) => {
       href={normalizeWishLinkInput(preview.url) || safeHref}
       target="_blank"
       rel="noopener noreferrer"
-      className="mt-1.5 flex items-stretch gap-2 rounded-xl overflow-hidden border border-[var(--eye-border)] bg-[var(--eye-bg-primary)] active:opacity-80 transition-opacity"
+      className="mt-2 flex items-stretch gap-2 overflow-hidden rounded-[var(--r-sm)] bg-[var(--paper-3)] transition-opacity active:opacity-80"
     >
       {preview.image && (
         <img
           src={preview.image}
           alt=""
           loading="lazy"
-          className="w-16 h-16 object-cover bg-black/5 shrink-0"
+          className="size-16 shrink-0 bg-[var(--paper-2)] object-cover"
           referrerPolicy="no-referrer"
           onError={(e) => {
             (e.currentTarget as HTMLImageElement).style.display = 'none';
@@ -356,10 +380,8 @@ const WishCardPreview: React.FC<{ link: string }> = ({ link }) => {
         />
       )}
       <div className="min-w-0 flex-1 px-2 py-1.5">
-        <p className="text-[11px] font-bold text-[var(--eye-text-primary)] line-clamp-2 leading-tight">
-          {preview.title}
-        </p>
-        <p className="text-[10px] text-[var(--eye-text-secondary)] truncate mt-0.5">{preview.host}</p>
+        <p className="v2-caption !leading-tight line-clamp-2">{preview.title}</p>
+        <p className="v2-micro mt-0.5 truncate">{preview.host}</p>
       </div>
     </a>
   );
@@ -367,40 +389,57 @@ const WishCardPreview: React.FC<{ link: string }> = ({ link }) => {
 
 const WishItem: React.FC<{
   wish: Wish;
+  index: number;
   disabled: boolean;
   currentUserId?: string;
   onToggle: () => void;
   onDelete: () => void;
-}> = ({ wish, disabled, currentUserId, onToggle, onDelete }) => (
-  <div className={`flex items-start gap-3 rounded-2xl p-3 bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)] ${wish.completed ? 'opacity-60' : ''}`}>
-    <button
-      onClick={onToggle}
-      disabled={disabled}
-      className={`mt-0.5 w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all shrink-0 ${
-        wish.completed
-          ? 'bg-primary border-primary text-white'
-          : 'border-[var(--eye-text-secondary)] hover:border-primary'
-      }`}
-    >
-      {wish.completed && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-    </button>
-    <div className="flex-1 min-w-0">
-      <p className={`text-sm text-[var(--eye-text-primary)] ${wish.completed ? 'line-through' : ''}`}>
-        {wish.title}
-      </p>
-      <div className="flex items-center gap-2">
-        {wish.author && (
-          <span className="text-[11px] text-[var(--eye-text-secondary)]">
-            {wish.author.name || wish.author.email}
-          </span>
-        )}
-      </div>
-      {wish.link && <WishCardPreview link={wish.link} />}
-    </div>
-    {wish.userId === currentUserId && (
-      <button disabled={disabled} onClick={onDelete} className="p-1 rounded-full hover:bg-red-50 dark:hover:bg-red-900/20 shrink-0">
-        <Trash2 className="w-3.5 h-3.5 text-red-400" />
+}> = ({ wish, index, disabled, currentUserId, onToggle, onDelete }) => (
+  <motion.article
+    className={`v2-card p-4 ${wish.completed ? 'opacity-60' : ''}`}
+    variants={stagger(index)}
+    initial="hidden"
+    animate="visible"
+  >
+    <div className="flex items-start gap-3">
+      {/* 44px hit area around the 24px tick, so the row keeps its original geometry. */}
+      <button
+        type="button"
+        onClick={onToggle}
+        disabled={disabled}
+        aria-label={wish.completed ? `把「${wish.title}」标记为未完成` : `把「${wish.title}」标记为已完成`}
+        className="-ml-[10px] -mr-[10px] -mt-2 -mb-[10px] flex size-11 shrink-0 items-center justify-center"
+      >
+        <span
+          className={`flex size-6 items-center justify-center rounded-full border transition-colors ${
+            wish.completed
+              ? 'border-[var(--sage-500)] bg-[var(--sage-500)] text-white'
+              : 'border-[var(--ink-3)] hover:border-[var(--sage-500)]'
+          }`}
+        >
+          {wish.completed && <Check className="size-3.5" strokeWidth={3} aria-hidden />}
+        </span>
       </button>
-    )}
-  </div>
+
+      <div className="min-w-0 flex-1">
+        <p className={`v2-subtitle break-words ${wish.completed ? 'line-through' : ''}`}>{wish.title}</p>
+        {wish.author && (
+          <p className="v2-micro mt-1">{wish.author.name || wish.author.email}</p>
+        )}
+        {wish.link && <WishCardPreview link={wish.link} />}
+      </div>
+
+      {wish.userId === currentUserId && (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onDelete}
+          className="v2-btn v2-btn-ghost !min-h-0 !px-2"
+          aria-label={`删除愿望「${wish.title}」`}
+        >
+          <Trash2 className="size-4 text-[var(--danger)]" aria-hidden />
+        </button>
+      )}
+    </div>
+  </motion.article>
 );

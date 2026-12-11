@@ -17,7 +17,9 @@ const MOOD_ICON = {
   sad: { icon: Frown, label: '难过', tone: 'var(--ink-2)' },
   anxious: { icon: Meh, label: '焦虑', tone: 'var(--ink-2)' },
   angry: { icon: Zap, label: '生气', tone: 'var(--danger)' },
-  care_needed: { icon: CircleDot, label: '需要关心', tone: 'var(--rose)' },
+  // 「需要照顾」与 PeriodTracker / Profile / DailyMoodModal 的措辞保持一致。
+  // 同一个信号在四个地方出现过两种叫法（这里原本写「需要关心」），用户会以为是两回事。
+  care_needed: { icon: CircleDot, label: '需要照顾', tone: 'var(--rose)' },
 } as const;
 
 type MoodKey = keyof typeof MOOD_ICON;

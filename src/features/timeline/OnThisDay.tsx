@@ -77,14 +77,14 @@ export const OnThisDay: React.FC<{
 
   return (
     <section
-      className="scrapbook-milestone-card mb-5 animate-fade-in-up"
+      className="v2-card mb-5 animate-fade-in-up p-4"
       aria-label="那年今日"
     >
-      <div className="flex items-center justify-between gap-2 mb-3">
+      <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <History className="w-4 h-4 text-primary" />
-          <h3 className="text-sm font-bold text-[var(--eye-text-primary)]">那年今日</h3>
-          <span className="text-[11px] text-sage">
+          <History className="size-4 text-[var(--sage-500)]" strokeWidth={1.75} />
+          <h3 className="v2-subtitle">那年今日</h3>
+          <span className="v2-micro">
             {grouped.length === 1
               ? `${targetYear - grouped[0][0]} 年前的今天`
               : `从 ${grouped.length} 个不同的年份`}
@@ -94,16 +94,16 @@ export const OnThisDay: React.FC<{
           type="button"
           onClick={dismiss}
           aria-label="今天不再显示那年今日"
-          className="w-6 h-6 rounded-full flex items-center justify-center text-sage hover:bg-primary/10 hover:text-primary transition-colors"
+          className="v2-icon-btn"
         >
-          <X className="w-3.5 h-3.5" />
+          <X className="size-4" strokeWidth={1.75} />
         </button>
       </div>
 
       <div className="flex gap-3 overflow-x-auto pb-1 hide-scrollbar">
         {grouped.map(([year, memories]) => (
           <div key={year} className="shrink-0">
-            <p className="text-[11px] font-semibold text-sage mb-1.5 tabular-nums">
+            <p className="v2-micro mb-2 tabular-nums">
               {targetYear - year} 年前 · {year}
             </p>
             <div className="flex gap-2">
@@ -114,15 +114,15 @@ export const OnThisDay: React.FC<{
                   onClick={() => onOpenImage(memory.image)}
                   className="group w-24 shrink-0 text-left"
                 >
-                  <span className="block overflow-hidden rounded-[4px] border border-stone-200/70 bg-[var(--eye-bg-secondary)]">
+                  <span className="block overflow-hidden rounded-[var(--r-sm)] bg-[var(--paper-3)]">
                     <img
                       src={memory.image}
                       alt={memory.title}
                       loading="lazy"
-                      className="w-full h-24 object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                      className="h-24 w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
                     />
                   </span>
-                  <span className="mt-1 block text-[11px] font-medium text-[var(--eye-text-primary)] truncate">
+                  <span className="v2-caption mt-1 block truncate">
                     {memory.title}
                   </span>
                 </button>

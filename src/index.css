@@ -1529,9 +1529,27 @@ button:active, [role="button"]:active {
   overflow: hidden;
 }
 
+/*
+  限高只在这里定义一次：容器（.story-photo-box）与主图（.story-photo）共用
+  --story-photo-max-h。以前容器的高度写在 JSX 的 Tailwind 任意值里，媒体查询只改
+  主图，两者一漂移，主图就比容器矮，底下露出一截模糊占位。
+*/
+.story-photo-box,
+.story-photo {
+  max-height: var(--story-photo-max-h, min(56vh, 460px));
+}
+
+/*
+  容器底色走这里，不写 Tailwind 的 bg-[var(--paper-3)]：Tailwind v3 对「任意值 +
+  CSS 变量」推断不出是 background-color 还是 background-image，结果整条声明不生效，
+  容器是透明的。
+*/
+.story-photo-box {
+  background-color: var(--paper-3, #ebe8dc);
+}
+
 .story-photo {
   width: 100%;
-  max-height: min(56vh, 460px);
   display: block;
   object-fit: contain;
   border-radius: 4px;
@@ -1595,6 +1613,7 @@ button:active, [role="button"]:active {
     width: 11px;
   }
 
+  .story-photo-box,
   .story-photo {
     max-height: min(52vh, 380px);
   }

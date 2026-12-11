@@ -1,4 +1,5 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
+import { motion, MotionConfig } from 'framer-motion';
 import {
   Bell,
   BellRing,
@@ -24,7 +25,6 @@ import {
   X,
 } from 'lucide-react';
 import { IMAGES } from '@/shared/constants';
-import { Modal } from '@/shared/ui/Modal';
 import { ThemeToggle } from '@/shared/ui/ThemeToggle';
 import { calculateDaysTogether, useApp } from '@/app/AppDataContext';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -39,6 +39,7 @@ import { DailyMoodModal } from '@/features/mood/DailyMoodModal';
 import { ThumbkissModal } from '@/features/thumbkiss/ThumbkissModal';
 import { PushNudgeModal } from '@/features/push/PushNudgeModal';
 import { copyText } from '@/shared/utils/clipboard';
+import { enter, stagger } from '@/design/motion';
 
 // Set VITE_DEVELOPER_EMAIL in the Vercel dashboard or .env.production.local. VITE_* values
 // end up in the client bundle, so committing the address would publish it again.
@@ -51,6 +52,7 @@ interface ProfilePageProps {
 }
 
 import { SettingsCard } from '@/features/profile/components/SettingsCard';
+import { V2Dialog } from '@/features/profile/components/V2Dialog';
 import {
   AnimatedLanPreviewIcon,
   PixelLanPreviewIcon,
@@ -219,347 +221,354 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-[var(--eye-bg-primary)]">
-      <header className="flex items-center p-4 pb-2 pt-safe-top justify-between sticky top-0 z-50 bg-eye-bg-primary/80 backdrop-blur-2xl border-b border-eye-border/50">
-        <div className="w-12" />
-        <h2 className="text-[var(--eye-text-primary)] text-lg font-bold leading-tight tracking-[-0.015em] flex-1 text-center">
-          我的
-        </h2>
-        <button
-          onClick={onNavigateToAuth}
-          className="flex size-12 cursor-pointer items-center justify-center overflow-hidden rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition-colors text-[var(--eye-text-primary)] relative"
-        >
-          <Settings className="w-5 h-5" />
-          {!currentUser && (
-            <span className="absolute top-2.5 right-2.5 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-[var(--eye-bg-primary)] animate-pulse" />
-          )}
-        </button>
-      </header>
-
-      <main className="flex-1 flex flex-col items-center pt-2 w-full px-4 overflow-y-auto hide-scrollbar">
-        <div className="pb-32 w-full flex flex-col items-center max-w-md mx-auto">
-          <div className="flex flex-col items-center justify-center pt-4 pb-1 relative group w-full">
-            <button
-              onClick={currentUser ? onEditProfile : onNavigateToAuth}
-              className="absolute top-4 right-0 p-2 bg-primary/10 text-primary rounded-full md:hover:bg-primary md:hover:text-white transition-all active:scale-95 z-40"
-            >
-              <Edit2 className="w-4 h-4" />
-            </button>
-
-            <div className="relative flex items-center justify-center h-20 w-full mb-3">
-              <div className="absolute left-1/2 -translate-x-[calc(50%+20px)] z-10">
-                <div
-                  className="w-16 h-16 rounded-full border-[3px] border-[var(--eye-bg-primary)] shadow-lg bg-gray-200 bg-cover bg-center ring-2 ring-primary/20"
-                  style={{
-                    backgroundImage: `url('${currentAvatar}')`,
-                  }}
-                />
-              </div>
-              <div className="z-30 flex items-center justify-center size-8 bg-rose-500 rounded-full shadow-lg text-white animate-heartbeat">
-                <Heart className="w-4 h-4 fill-current" />
-              </div>
-              <div className="absolute left-1/2 -translate-x-[calc(50%-20px)] z-20">
-                <div
-                  className="w-16 h-16 rounded-full border-[3px] border-[var(--eye-bg-primary)] shadow-lg bg-gray-200 bg-cover bg-center ring-2 ring-primary/20"
-                  style={{
-                    backgroundImage: `url('${partnerAvatar}')`,
-                  }}
-                />
-              </div>
-            </div>
-
-            <h3 className="text-[var(--eye-text-primary)] tracking-tight text-xl font-bold leading-tight text-center mb-3 max-w-full break-words">
-              {currentUser?.name || (currentUser?.email ? currentUser.email.split('@')[0] : '情侣主页')}
-            </h3>
-
-            <div className="w-full px-8">
-              <LoveTimer startDate={togetherDate} size="small" />
-            </div>
-            <p className="text-xs mt-2 text-[var(--eye-text-secondary)]">已在一起 {daysTogether} 天</p>
-          </div>
-
-          <div className="w-full mb-4 mt-6">
-            <div className="flex items-start sm:items-center justify-between rounded-2xl bg-[var(--eye-bg-secondary)] p-3.5 sm:p-4 shadow-sm border border-[var(--eye-border)] gap-2.5 sm:gap-3">
-              <div className="flex items-center gap-3 min-w-0 flex-1">
-                <div className="size-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
-                  <Palette className="w-5 h-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[var(--eye-text-primary)] text-[15px] sm:text-base font-bold leading-tight">主题切换</p>
-                  <p className="text-[var(--eye-text-secondary)] text-[11px] sm:text-xs mt-1 leading-snug break-words line-clamp-2">
-                    护眼模式已启用，可按需切换明暗主题
-                  </p>
-                </div>
-              </div>
-              <ThemeToggle className="shrink-0 scale-[0.9] sm:scale-100 origin-right" />
-            </div>
-          </div>
-
-          <div className="w-full mb-4">
-            <div className="rounded-2xl bg-[var(--eye-bg-secondary)] p-4 shadow-sm border border-[var(--eye-border)]">
-              <div className="flex items-center justify-between mb-3 gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="size-10 rounded-xl bg-rose-500/10 flex items-center justify-center text-rose-500 shrink-0">
-                    <Heart className="w-5 h-5 fill-current" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">在一起的时间</p>
-                    <p className="text-[var(--eye-text-secondary)] text-xs mt-1 truncate">记录关系开始日期</p>
-                  </div>
-                </div>
-                <button
-                  onClick={onEditDate}
-                  className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-primary transition-colors shrink-0"
-                >
-                  <Edit2 className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="flex items-center justify-between gap-2 bg-eye-bg-primary/50 rounded-xl p-3 border border-[var(--eye-border)]">
-                <span className="text-[var(--eye-text-secondary)] text-sm">开始日期</span>
-                <span className="text-[var(--eye-text-primary)] font-mono font-bold">{togetherDate}</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="w-full mb-4">
-            <div className="rounded-2xl bg-gradient-to-br from-rose-500/10 via-primary/5 to-transparent p-4 border border-rose-500/20 shadow-sm">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-rose-500/15 flex items-center justify-center shrink-0">
-                    <ShieldCheck className="w-5 h-5 text-rose-500" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">模糊健康模式</p>
-                    <p className="text-[var(--eye-text-secondary)] text-xs mt-1">
-                      开启后对方只看到「需要照顾」，看不到具体情绪和经期细节
-                    </p>
-                  </div>
-                </div>
-                <button
-                  role="switch"
-                  aria-checked={fuzzyHealthMode}
-                  aria-label="模糊健康模式"
-                  onClick={handleToggleFuzzyMode}
-                  className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
-                    fuzzyHealthMode ? 'bg-rose-500' : 'bg-black/15 dark:bg-white/20'
-                  }`}
-                >
-                  <span
-                    className={`absolute top-0.5 w-6 h-6 rounded-full bg-white shadow transition-all ${
-                      fuzzyHealthMode ? 'left-[1.375rem]' : 'left-0.5'
-                    }`}
-                  />
-                </button>
-              </div>
-              <p className="text-[11px] text-[var(--eye-text-secondary)] mt-2 leading-relaxed">
-                情绪与经期细节由服务端隐去，只保留一个「需要照顾」的信号给对方。
-              </p>
-            </div>
-          </div>
-
-          <div className="w-full mb-4">
-            <div className="rounded-2xl bg-[var(--eye-bg-secondary)] p-4 border border-[var(--eye-border)]">
-              <div className="flex items-center justify-between mb-3 gap-3">
-                <p className="text-[var(--eye-text-primary)] text-base font-bold leading-tight">邀请码绑定状态</p>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-xs font-medium shrink-0 ${
-                    isConnected ? 'bg-green-100 text-green-600' : 'bg-amber-100 text-amber-700'
-                  }`}
-                >
-                  {isConnected ? '已绑定' : '未绑定'}
-                </span>
-              </div>
-              <div className="space-y-2">
-                <div className="bg-white/50 dark:bg-black/20 rounded-xl p-3 border border-[var(--eye-border)]">
-                  <p className="text-[var(--eye-text-secondary)] text-xs mb-1">我的邀请码（唯一）</p>
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[var(--eye-text-primary)] font-mono font-bold tracking-[0.14em] text-base break-all pr-2">
-                      {effectiveInviteCode || '生成中'}
-                    </p>
-                    <button
-                      onClick={handleCopyCode}
-                      disabled={!effectiveInviteCode}
-                      className="flex items-center justify-center size-9 rounded-xl bg-primary/10 text-primary hover:bg-primary hover:text-white transition-all active:scale-95 disabled:opacity-50 shrink-0"
-                    >
-                      <Copy className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-                <div className="bg-white/50 dark:bg-black/20 rounded-xl p-3 border border-[var(--eye-border)]">
-                  <p className="text-[var(--eye-text-secondary)] text-xs mb-1">我绑定的邀请码（对方）</p>
-                  <p className="text-[var(--eye-text-primary)] font-mono font-bold tracking-[0.14em] text-base break-all">
-                    {boundInviteCode || '暂无'}
-                  </p>
-                </div>
-                <button
-                  onClick={onManageConnection}
-                  className="w-full h-11 rounded-xl bg-primary text-white font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-all hover:bg-[#7a8a4b] disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  <Link2 className="w-4 h-4" />
-                  {isConnected ? '管理绑定关系' : '去绑定邀请码'}
-                </button>
-                {!inviteCodeReady && (
-                  <p className="text-[11px] text-[var(--eye-text-secondary)]">
-                    邀请码仍在同步中，不影响应用使用；可先继续浏览，稍后再绑定。
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* ── 我的：精简两格（通知 + 更多功能） ── */}
-          <div className="w-full grid grid-cols-2 gap-3 mb-4 items-stretch">
-            <SettingsCard
-              icon={<Bell className="w-5 h-5" />}
-              title="通知提醒"
-              subtitle={unreadCount > 0 ? `${unreadCount} 条未读消息` : '暂无新消息'}
-              dot={unreadCount > 0}
-              onClick={handleNotificationClick}
-            />
-
-            {!showMore && (
-              <SettingsCard
-                icon={<Grid className="w-5 h-5" />}
-                title="更多功能"
-                subtitle="探索无限可能"
-                onClick={() => setShowMore(true)}
+    <MotionConfig reducedMotion="user">
+      <div className="v2-page flex h-full min-h-full w-full flex-col">
+        <header className="v2-page-header pt-safe-top">
+          <div className="w-10" />
+          <h2 className="v2-title flex-1 text-center">我的</h2>
+          <button onClick={onNavigateToAuth} className="v2-icon-btn relative">
+            <Settings className="size-5" strokeWidth={1.75} />
+            {!currentUser && (
+              <span
+                className="absolute right-2 top-2 size-2 rounded-[var(--r-full)] border-2"
+                style={{ background: 'var(--amber)', borderColor: 'var(--paper)' }}
               />
             )}
-          </div>
+          </button>
+        </header>
 
-          {/* ── 更多功能：苹果风网格 ── */}
-          {showMore && (
-            <div className="w-full mb-4 animate-fade-in-up">
-              <div className="rounded-2xl bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)] overflow-hidden">
-                {/* header */}
-                <div className="flex items-center justify-between px-4 pt-4 pb-3">
-                  <h3 className="text-[var(--eye-text-primary)] text-sm font-bold tracking-tight">更多功能</h3>
-                  <button
-                    onClick={() => setShowMore(false)}
-                    className="size-7 rounded-full bg-[var(--eye-border)] hover:bg-[var(--eye-text-secondary)]/20 flex items-center justify-center transition-colors"
-                  >
-                    <X className="w-3.5 h-3.5 text-[var(--eye-text-secondary)]" />
+        <main className="flex-1 w-full overflow-y-auto hide-scrollbar">
+          <div className="mx-auto flex w-full max-w-md flex-col items-center px-[var(--page-gutter)] pb-32 pt-2">
+            {/* ── 头像对 + 名字 + 计时 ── */}
+            <div className="relative flex w-full flex-col items-center justify-center pb-1 pt-4">
+              <button
+                onClick={currentUser ? onEditProfile : onNavigateToAuth}
+                className="v2-icon-btn absolute right-0 top-4 z-40"
+              >
+                <Edit2 className="size-4" strokeWidth={1.75} />
+              </button>
+
+              <div className="relative mb-3 flex h-20 w-full items-center justify-center">
+                <div className="absolute left-1/2 z-10 -translate-x-[calc(50%+20px)]">
+                  <div
+                    className="v2-avatar v2-avatar-lg"
+                    style={{
+                      backgroundImage: `url('${currentAvatar}')`,
+                      boxShadow: '0 0 0 2px var(--paper), var(--shadow-card)',
+                    }}
+                  />
+                </div>
+                <motion.span
+                  animate={{ opacity: [0.55, 1, 0.55] }}
+                  transition={{ duration: 2.4, ease: 'easeInOut', repeat: Infinity }}
+                  className="z-30 flex size-8 items-center justify-center rounded-[var(--r-full)] text-white"
+                  style={{ background: 'var(--rose)', boxShadow: 'var(--shadow-card)' }}
+                >
+                  <Heart className="size-4 fill-current" />
+                </motion.span>
+                <div className="absolute left-1/2 z-20 -translate-x-[calc(50%-20px)]">
+                  <div
+                    className="v2-avatar v2-avatar-lg"
+                    style={{
+                      backgroundImage: `url('${partnerAvatar}')`,
+                      boxShadow: '0 0 0 2px var(--paper), var(--shadow-card)',
+                    }}
+                  />
+                </div>
+              </div>
+
+              <h3 className="v2-title mb-3 max-w-full break-words text-center">
+                {currentUser?.name || (currentUser?.email ? currentUser.email.split('@')[0] : '情侣主页')}
+              </h3>
+
+              <div className="w-full px-8">
+                <LoveTimer startDate={togetherDate} size="small" />
+              </div>
+              <p className="v2-caption mt-2">
+                已在一起 <span className="v2-num">{daysTogether}</span> 天
+              </p>
+            </div>
+
+            <div className="mt-6 flex w-full flex-col gap-3">
+              {/* ── 主题切换 ── */}
+              <motion.section
+                variants={stagger(0)}
+                initial="hidden"
+                animate="visible"
+                className="v2-card w-full p-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-[var(--r-sm)] bg-[var(--sage-50)] text-[var(--sage-500)]">
+                      <Palette className="size-5" strokeWidth={1.75} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="v2-subtitle">主题切换</p>
+                      <p className="v2-caption mt-1 line-clamp-2 break-words leading-snug">
+                        护眼模式已启用，可按需切换明暗主题
+                      </p>
+                    </div>
+                  </div>
+                  <ThemeToggle className="shrink-0" />
+                </div>
+              </motion.section>
+
+              {/* ── 在一起的时间 ── */}
+              <motion.section
+                variants={stagger(1)}
+                initial="hidden"
+                animate="visible"
+                className="v2-card w-full p-4"
+              >
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-[var(--r-sm)] bg-[var(--rose-soft)] text-[var(--rose)]">
+                      <Heart className="size-5 fill-current" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="v2-subtitle">在一起的时间</p>
+                      <p className="v2-caption mt-1 truncate">记录关系开始日期</p>
+                    </div>
+                  </div>
+                  <button onClick={onEditDate} className="v2-icon-btn shrink-0">
+                    <Edit2 className="size-4" strokeWidth={1.75} />
                   </button>
                 </div>
+                <div className="flex items-center justify-between gap-2 rounded-[var(--r-sm)] bg-[var(--paper-3)] px-3 py-3">
+                  <span className="v2-caption">开始日期</span>
+                  <span className="v2-subtitle tabular-nums">{togetherDate}</span>
+                </div>
+              </motion.section>
 
-                {/* 情侣互动 */}
-                <div className="px-4 pb-3">
-                  <p className="text-[var(--eye-text-secondary)] text-[11px] font-medium tracking-wide uppercase mb-2">情侣互动</p>
+              {/* ── 模糊健康模式 ── */}
+              <motion.section
+                variants={stagger(2)}
+                initial="hidden"
+                animate="visible"
+                className="v2-card w-full p-4"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-[var(--r-sm)] bg-[var(--sage-50)] text-[var(--sage-500)]">
+                      <ShieldCheck className="size-5" strokeWidth={1.75} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="v2-subtitle">模糊健康模式</p>
+                      <p className="v2-caption mt-1">
+                        开启后对方只看到「需要照顾」，看不到具体情绪和经期细节
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    role="switch"
+                    aria-checked={fuzzyHealthMode}
+                    aria-label="模糊健康模式"
+                    onClick={handleToggleFuzzyMode}
+                    className={`v2-toggle ${fuzzyHealthMode ? 'is-on' : ''}`}
+                  />
+                </div>
+                <p className="v2-caption mt-2 leading-relaxed">
+                  情绪与经期细节由服务端隐去，只保留一个「需要照顾」的信号给对方。
+                </p>
+              </motion.section>
+
+              {/* ── 邀请码绑定状态 ── */}
+              <motion.section
+                variants={stagger(3)}
+                initial="hidden"
+                animate="visible"
+                className="v2-card w-full p-4"
+              >
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <p className="v2-subtitle">邀请码绑定状态</p>
+                  <span
+                    className="v2-badge shrink-0"
+                    style={
+                      isConnected
+                        ? undefined
+                        : { background: 'var(--amber-soft)', color: 'var(--ink-2)' }
+                    }
+                  >
+                    {isConnected ? '已绑定' : '未绑定'}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-2">
+                  <div className="rounded-[var(--r-sm)] bg-[var(--paper-3)] p-3">
+                    <p className="v2-micro mb-1">我的邀请码（唯一）</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="v2-subtitle break-all pr-2 tabular-nums tracking-[0.14em]">
+                        {effectiveInviteCode || '生成中'}
+                      </p>
+                      <button
+                        onClick={handleCopyCode}
+                        disabled={!effectiveInviteCode}
+                        className="v2-icon-btn shrink-0"
+                      >
+                        <Copy className="size-4" strokeWidth={1.75} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="rounded-[var(--r-sm)] bg-[var(--paper-3)] p-3">
+                    <p className="v2-micro mb-1">我绑定的邀请码（对方）</p>
+                    <p className="v2-subtitle break-all tabular-nums tracking-[0.14em]">
+                      {boundInviteCode || '暂无'}
+                    </p>
+                  </div>
+                  <button onClick={onManageConnection} className="v2-btn v2-btn-primary w-full">
+                    <Link2 className="size-4" strokeWidth={1.75} />
+                    {isConnected ? '管理绑定关系' : '去绑定邀请码'}
+                  </button>
+                  {!inviteCodeReady && (
+                    <p className="v2-caption">
+                      邀请码仍在同步中，不影响应用使用；可先继续浏览，稍后再绑定。
+                    </p>
+                  )}
+                </div>
+              </motion.section>
+
+              {/* ── 我的：精简两格（通知 + 更多功能） ── */}
+              <motion.div
+                variants={stagger(4)}
+                initial="hidden"
+                animate="visible"
+                className="grid grid-cols-2 items-stretch gap-3"
+              >
+                <SettingsCard
+                  icon={<Bell className="size-5" strokeWidth={1.75} />}
+                  title="通知提醒"
+                  subtitle={unreadCount > 0 ? `${unreadCount} 条未读消息` : '暂无新消息'}
+                  dot={unreadCount > 0}
+                  onClick={handleNotificationClick}
+                />
+
+                {!showMore && (
+                  <SettingsCard
+                    icon={<Grid className="size-5" strokeWidth={1.75} />}
+                    title="更多功能"
+                    subtitle="探索无限可能"
+                    onClick={() => setShowMore(true)}
+                  />
+                )}
+              </motion.div>
+
+              {/* ── 更多功能：网格 ── */}
+              {showMore && (
+                <motion.section
+                  variants={enter}
+                  initial="hidden"
+                  animate="visible"
+                  className="v2-card w-full p-4"
+                >
+                  <div className="mb-3 flex items-center justify-between">
+                    <h3 className="v2-subtitle">更多功能</h3>
+                    <button onClick={() => setShowMore(false)} className="v2-icon-btn">
+                      <X className="size-4" strokeWidth={1.75} />
+                    </button>
+                  </div>
+
+                  {/* 情侣互动 */}
+                  <p className="v2-section-title">情侣互动</p>
                   <div className="grid grid-cols-2 gap-2">
                     <FeatureTile icon={Heart} label="经期 & 情绪" desc="同步身体状态" onClick={handleOpenPeriodTracker} />
                     <FeatureTile icon={Smile} label="每日心情" desc="同步情绪状态" onClick={() => setShowMood(true)} />
                     <FeatureTile icon={HeartPulse} label="拇指之吻" desc="同步按下感受心跳" onClick={() => setShowThumbkiss(true)} />
                     <FeatureTile icon={BellRing} label="想你了" desc="对方手机会弹通知" onClick={() => setShowNudge(true)} />
                   </div>
-                </div>
 
-                <div className="mx-4 h-px bg-[var(--eye-border)]" />
+                  <div className="v2-divider my-3" />
 
-                {/* 记录与回忆 */}
-                <div className="px-4 py-3">
-                  <p className="text-[var(--eye-text-secondary)] text-[11px] font-medium tracking-wide uppercase mb-2">记录与回忆</p>
+                  {/* 记录与回忆 */}
+                  <p className="v2-section-title">记录与回忆</p>
                   <div className="grid grid-cols-2 gap-2">
                     <FeatureTile icon={BookHeart} label="日记本" desc="记录每日心情" onClick={() => setShowDiary(true)} />
                     <FeatureTile icon={Sparkles} label="愿望清单" desc="想一起做的事" onClick={() => setShowWishes(true)} />
                   </div>
-                </div>
 
-                <div className="mx-4 h-px bg-[var(--eye-border)]" />
+                  <div className="v2-divider my-3" />
 
-                {/* 形象展示 */}
-                <div className="px-4 py-3">
-                  <p className="text-[var(--eye-text-secondary)] text-[11px] font-medium tracking-wide uppercase mb-2">形象展示</p>
+                  {/* 形象展示 */}
+                  <p className="v2-section-title">形象展示</p>
                   <div className="grid grid-cols-2 gap-2">
                     <FeatureTile icon={PixelLanPreviewIcon} label="像素小兰" desc="可滑动查看形象" badge="特典" onClick={() => setShowPixelAvatar(true)} />
                     <FeatureTile icon={AnimatedLanPreviewIcon} label="动画小兰" desc="五个形象卡通版" badge="新" onClick={() => setShowAnimatedAvatar(true)} />
                   </div>
-                </div>
 
-                <div className="mx-4 h-px bg-[var(--eye-border)]" />
+                  <div className="v2-divider my-3" />
 
-                {/* 帮助反馈 */}
-                <div className="px-4 py-3">
+                  {/* 帮助反馈 */}
                   <div className="grid grid-cols-2 gap-2">
                     <FeatureTile icon={HelpCircle} label="帮助反馈" desc="联系我们" onClick={handleFeedbackClick} />
                   </div>
-                </div>
-              </div>
+                </motion.section>
+              )}
             </div>
-          )}
-        </div>
-      </main>
+          </div>
+        </main>
 
-      {showNotifications && (
-        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm animate-fade-in">
-          <div className="w-full max-w-sm h-[80vh] sm:h-auto sm:max-h-[600px] bg-[var(--eye-bg-primary)] rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl transform transition-transform animate-slide-up flex flex-col">
-            <div className="flex items-center justify-between mb-6 shrink-0">
-              <div className="flex items-center gap-2">
-                <Bell className="w-5 h-5 text-primary" />
-                <h3 className="text-lg font-bold text-[var(--eye-text-primary)]">消息中心</h3>
-                {unreadCount > 0 && (
-                  <span className="bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full">{unreadCount}</span>
-                )}
+        {showNotifications && (
+          <V2Dialog
+            ariaLabel="消息中心"
+            onClose={() => setShowNotifications(false)}
+            className="z-[60]"
+            panelClassName="h-[80vh]"
+          >
+            <div className="v2-modal-header">
+              <div className="flex min-w-0 items-center gap-2">
+                <Bell className="size-5 shrink-0 text-[var(--sage-500)]" strokeWidth={1.75} />
+                <h3 className="v2-title truncate">消息中心</h3>
+                {unreadCount > 0 && <span className="v2-badge v2-badge-danger">{unreadCount}</span>}
                 {pendingBindingRequests.length > 0 && (
-                  <span className="bg-blue-500 text-white text-[10px] px-1.5 py-0.5 rounded-full">
-                    待确认 {pendingBindingRequests.length}
-                  </span>
+                  <span className="v2-badge shrink-0">待确认 {pendingBindingRequests.length}</span>
                 )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1">
                 <button
                   onClick={() => void handleMarkAllRead()}
                   disabled={markAllReadBusy || unreadCount === 0}
-                  className="h-8 px-2.5 rounded-lg text-[11px] sm:text-xs text-[var(--eye-text-secondary)] hover:text-primary hover:bg-primary/10 transition-colors flex items-center gap-1 disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="flex items-center gap-1 rounded-[var(--r-full)] px-2.5 py-1.5 text-[13px] text-[var(--ink-2)] transition-colors hover:bg-[var(--paper-3)] disabled:cursor-not-allowed disabled:opacity-45"
                   title="一键标记已读"
                   aria-label="一键标记所有消息为已读"
                 >
-                  <BrushCleaning className="w-3.5 h-3.5" />
+                  <BrushCleaning className="size-3.5" strokeWidth={1.75} />
                   已读
                 </button>
                 <button
                   onClick={handleClearNotifications}
-                  className="h-8 px-2.5 rounded-lg text-[11px] sm:text-xs text-[var(--eye-text-secondary)] hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors flex items-center gap-1"
+                  className="flex items-center gap-1 rounded-[var(--r-full)] px-2.5 py-1.5 text-[13px] transition-colors hover:bg-[var(--paper-3)]"
+                  style={{ color: 'var(--danger)' }}
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Trash2 className="size-3.5" strokeWidth={1.75} />
                   清空
                 </button>
-                <button
-                  onClick={() => setShowNotifications(false)}
-                  className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-                >
-                  <X className="w-5 h-5 text-[var(--eye-text-secondary)]" />
+                <button onClick={() => setShowNotifications(false)} className="v2-icon-btn">
+                  <X className="size-5" strokeWidth={1.75} />
                 </button>
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-4 pr-1 hide-scrollbar">
+            <div className="v2-modal-body hide-scrollbar flex flex-col gap-3">
               {pendingBindingRequests.length === 0 && notifications.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full text-[var(--eye-text-secondary)] opacity-60">
-                  <Bell className="w-12 h-12 mb-3 stroke-1" />
-                  <p className="text-sm">暂无新消息</p>
+                <div className="v2-empty">
+                  <Bell className="size-10 text-[var(--ink-3)]" strokeWidth={1.5} aria-hidden />
+                  <p className="v2-empty-body">暂无新消息</p>
                 </div>
               ) : (
                 <>
                   {pendingBindingRequests.map((request) => (
-                    <div
-                      key={request.id}
-                      className="p-4 rounded-2xl border bg-blue-50/70 dark:bg-blue-900/10 border-blue-200/60"
-                    >
-                      <div className="flex justify-between items-start mb-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="p-1.5 rounded-full shrink-0 bg-blue-100 text-blue-500">
-                            <Link2 className="w-3 h-3" />
-                          </div>
-                          <span className="text-sm font-bold text-[var(--eye-text-primary)] truncate">
-                            绑定请求待确认
+                    <div key={request.id} className="v2-card p-4">
+                      <div className="mb-2 flex items-start justify-between">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="flex size-6 shrink-0 items-center justify-center rounded-[var(--r-full)] bg-[var(--sage-50)] text-[var(--sage-500)]">
+                            <Link2 className="size-3" strokeWidth={1.75} />
                           </span>
+                          <span className="v2-subtitle truncate">绑定请求待确认</span>
                         </div>
-                        <span className="text-[10px] text-[var(--eye-text-secondary)] whitespace-nowrap ml-2">
+                        <span className="v2-micro ml-2 whitespace-nowrap">
                           {formatNotificationDateTime(request.createdAt)}
                         </span>
                       </div>
-                      <p className="text-xs text-[var(--eye-text-secondary)] leading-relaxed">
-                        <span className="font-medium text-[var(--eye-text-primary)]">
+                      <p className="v2-caption leading-relaxed">
+                        <span className="font-medium text-[var(--ink)]">
                           {request.requester.name || request.requester.email}
                         </span>{' '}
                         想与你绑定，邀请码：{request.inviteCode}
@@ -569,7 +578,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                           type="button"
                           onClick={() => handleBindingRequestAction(request.id, 'reject')}
                           disabled={Boolean(bindingActionBusyId)}
-                          className="h-9 rounded-xl border border-red-200 bg-red-50 text-red-500 text-sm font-semibold hover:bg-red-100 transition-colors disabled:opacity-50"
+                          className="v2-btn v2-btn-secondary w-full"
+                          style={{ color: 'var(--danger)' }}
                         >
                           拒绝
                         </button>
@@ -577,7 +587,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                           type="button"
                           onClick={() => handleBindingRequestAction(request.id, 'accept')}
                           disabled={Boolean(bindingActionBusyId)}
-                          className="h-9 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-[#7a8a4b] transition-colors disabled:opacity-50"
+                          className="v2-btn v2-btn-primary w-full"
                         >
                           同意
                         </button>
@@ -589,37 +599,25 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     <div
                       key={notification.id}
                       onClick={() => markAsRead(notification.id)}
-                      className={`p-4 rounded-2xl border transition-all cursor-pointer active:scale-[0.99] ${
-                        notification.read
-                          ? 'bg-[var(--eye-bg-secondary)] border-transparent opacity-70'
-                          : 'bg-white dark:bg-white/5 border-primary/20 shadow-sm'
-                      }`}
+                      className={`v2-card v2-card-interactive p-4 ${notification.read ? 'opacity-60' : ''}`}
                     >
-                      <div className="flex justify-between items-start mb-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div
-                            className={`p-1.5 rounded-full shrink-0 ${
-                              notification.type === 'system'
-                                ? 'bg-blue-100 text-blue-500'
-                                : 'bg-pink-100 text-pink-500'
-                            }`}
-                          >
-                            <Shield className="w-3 h-3" />
-                          </div>
-                          <span className="text-sm font-bold text-[var(--eye-text-primary)] truncate">
-                            {notification.title}
+                      <div className="mb-2 flex items-start justify-between">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="flex size-6 shrink-0 items-center justify-center rounded-[var(--r-full)] bg-[var(--sage-50)] text-[var(--sage-500)]">
+                            <Shield className="size-3" strokeWidth={1.75} />
                           </span>
+                          <span className="v2-subtitle truncate">{notification.title}</span>
                         </div>
-                        <span className="text-[10px] text-[var(--eye-text-secondary)] whitespace-nowrap ml-2">
+                        <span className="v2-micro ml-2 whitespace-nowrap">
                           {formatNotificationDateTime(notification.createdAt)}
                         </span>
                       </div>
-                      <p className="text-xs text-[var(--eye-text-secondary)] leading-relaxed line-clamp-3">
-                        {notification.message}
-                      </p>
+                      <p className="v2-caption line-clamp-3 leading-relaxed">{notification.message}</p>
                       {!notification.read && (
                         <div className="mt-2 flex justify-end">
-                          <span className="text-[10px] text-primary font-medium">点击标记已读</span>
+                          <span className="v2-micro" style={{ color: 'var(--sage-700)' }}>
+                            点击标记已读
+                          </span>
                         </div>
                       )}
                     </div>
@@ -627,130 +625,134 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 </>
               )}
             </div>
-          </div>
-        </div>
-      )}
+          </V2Dialog>
+        )}
 
-      <Modal isOpen={isDateModalOpen} onClose={() => setIsDateModalOpen(false)} title="设置开始日期">
-        <form onSubmit={saveDate} className="flex flex-col gap-4">
-          <div>
-            <label className="block text-sm font-medium text-sage mb-2">选择你们在一起的那一天</label>
-            <input
-              type="date"
-              value={tempDate}
-              onChange={(e) => setTempDate(e.target.value)}
-              required
-              className="w-full rounded-xl bg-gray-50 dark:bg-white/5 border-none p-3 text-text-main dark:text-white focus:ring-2 focus:ring-primary/50"
-            />
-          </div>
-          <p className="text-xs text-sage dark:text-gray-400">
-            我们会从这一天开始计算你们在一起的时光。
-          </p>
-          <button
-            type="submit"
-            className="w-full bg-primary text-white font-bold h-12 rounded-xl shadow-lg shadow-primary/30 active:scale-[0.98] transition-all"
+        {isDateModalOpen && (
+          <V2Dialog
+            ariaLabel="设置开始日期"
+            onClose={() => setIsDateModalOpen(false)}
+            closeOnBackdrop
+            closeOnEscape
+            className="z-[100]"
           >
-            保存设置
-          </button>
-        </form>
-      </Modal>
+            <div className="v2-modal-header">
+              <h3 className="v2-title">设置开始日期</h3>
+              <button onClick={() => setIsDateModalOpen(false)} className="v2-icon-btn">
+                <X className="size-5" strokeWidth={1.75} />
+              </button>
+            </div>
+            <div className="v2-modal-body">
+              <form onSubmit={saveDate} className="flex flex-col gap-4">
+                <div>
+                  <label className="v2-caption mb-2 block">选择你们在一起的那一天</label>
+                  <input
+                    type="date"
+                    value={tempDate}
+                    onChange={(e) => setTempDate(e.target.value)}
+                    required
+                    className="v2-input"
+                  />
+                </div>
+                <p className="v2-caption">我们会从这一天开始计算你们在一起的时光。</p>
+                <button type="submit" className="v2-btn v2-btn-primary w-full">
+                  保存设置
+                </button>
+              </form>
+            </div>
+          </V2Dialog>
+        )}
 
-      <PeriodTracker isOpen={showPeriodTracker} onClose={() => setShowPeriodTracker(false)} />
-      <PixelAvatarShowcase isOpen={showPixelAvatar} onClose={() => setShowPixelAvatar(false)} />
-      <AnimatedAvatarShowcase isOpen={showAnimatedAvatar} onClose={() => setShowAnimatedAvatar(false)} />
-      <DiaryModal isOpen={showDiary} onClose={() => setShowDiary(false)} />
-      <WishListModal isOpen={showWishes} onClose={() => setShowWishes(false)} />
-      <DailyMoodModal isOpen={showMood} onClose={() => setShowMood(false)} />
-      <ThumbkissModal isOpen={showThumbkiss} onClose={() => setShowThumbkiss(false)} />
-      <PushNudgeModal isOpen={showNudge} onClose={() => setShowNudge(false)} />
+        <PeriodTracker isOpen={showPeriodTracker} onClose={() => setShowPeriodTracker(false)} />
+        <PixelAvatarShowcase isOpen={showPixelAvatar} onClose={() => setShowPixelAvatar(false)} />
+        <AnimatedAvatarShowcase isOpen={showAnimatedAvatar} onClose={() => setShowAnimatedAvatar(false)} />
+        <DiaryModal isOpen={showDiary} onClose={() => setShowDiary(false)} />
+        <WishListModal isOpen={showWishes} onClose={() => setShowWishes(false)} />
+        <DailyMoodModal isOpen={showMood} onClose={() => setShowMood(false)} />
+        <ThumbkissModal isOpen={showThumbkiss} onClose={() => setShowThumbkiss(false)} />
+        <PushNudgeModal isOpen={showNudge} onClose={() => setShowNudge(false)} />
 
-      {/* Feedback Modal */}
-      {showFeedback && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm animate-fade-in"
-          onClick={() => setShowFeedback(false)}
-        >
-          <div
-            className="relative bg-[var(--eye-bg-primary)] rounded-3xl p-6 pb-8 shadow-2xl max-w-sm w-full mx-4 animate-slide-up"
-            onClick={(e) => e.stopPropagation()}
+        {/* Feedback Modal */}
+        {showFeedback && (
+          <V2Dialog
+            ariaLabel="帮助与反馈"
+            onClose={() => setShowFeedback(false)}
+            closeOnBackdrop
+            className="z-[100]"
           >
-            {/* Close */}
-            <button
-              onClick={() => setShowFeedback(false)}
-              aria-label="关闭"
-              className="absolute top-4 right-4 p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors z-10"
-            >
-              <X className="w-5 h-5 text-[var(--eye-text-secondary)]" />
-            </button>
-
-            {/* Header */}
-            <div className="flex flex-col items-center mb-5">
-              <div className="size-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-3">
-                <MessageSquare className="w-7 h-7" />
+            <div className="v2-modal-header">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-[var(--r-sm)] bg-[var(--sage-50)] text-[var(--sage-500)]">
+                <MessageSquare className="size-5" strokeWidth={1.75} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h3 className="v2-title">帮助与反馈</h3>
+                <p className="v2-caption">我们会认真对待每一条反馈</p>
               </div>
-              <h3 className="text-lg font-bold text-[var(--eye-text-primary)]">帮助与反馈</h3>
-              <p className="text-xs text-[var(--eye-text-secondary)] mt-1">我们会认真对待每一条反馈</p>
+              <button
+                onClick={() => setShowFeedback(false)}
+                aria-label="关闭"
+                className="v2-icon-btn shrink-0"
+              >
+                <X className="size-5" strokeWidth={1.75} />
+              </button>
             </div>
 
-            {/* Email display */}
-            <div className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)] mb-4">
-              <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                <Mail className="w-4 h-4" />
+            <div className="v2-modal-body flex flex-col gap-4">
+              {/* Email display */}
+              <div className="flex items-center gap-3 rounded-[var(--r-sm)] bg-[var(--paper-3)] p-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-[var(--r-sm)] bg-[var(--sage-50)] text-[var(--sage-500)]">
+                  <Mail className="size-4" strokeWidth={1.75} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="v2-micro">开发者邮箱</p>
+                  <p className="v2-subtitle truncate">{DEVELOPER_EMAIL || '未配置'}</p>
+                </div>
+                {DEVELOPER_EMAIL && (
+                  <button
+                    onClick={async () => {
+                      const copied = await copyText(DEVELOPER_EMAIL);
+                      showToast(copied ? '邮箱已复制' : '复制失败，请手动记录邮箱', copied ? 'success' : 'error');
+                    }}
+                    className="v2-icon-btn shrink-0"
+                  >
+                    <Copy className="size-4" strokeWidth={1.75} />
+                  </button>
+                )}
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs text-[var(--eye-text-secondary)]">开发者邮箱</p>
-                <p className="text-sm font-semibold text-[var(--eye-text-primary)] truncate">
-                  {DEVELOPER_EMAIL || '未配置'}
-                </p>
-              </div>
+
+              {/* Feedback textarea */}
+              <textarea
+                value={feedbackText}
+                onChange={(e) => setFeedbackText(e.target.value)}
+                placeholder="请描述你遇到的问题或建议..."
+                rows={4}
+                className="v2-input !min-h-[120px] !py-3 resize-none"
+              />
+
+              {/* Send button */}
+              <button onClick={handleSendFeedback} className="v2-btn v2-btn-primary w-full">
+                <Send className="size-4" strokeWidth={1.75} />
+                发送反馈邮件
+              </button>
+
+              {/* Direct mailto link */}
               {DEVELOPER_EMAIL && (
-                <button
-                  onClick={async () => {
-                    const copied = await copyText(DEVELOPER_EMAIL);
-                    showToast(copied ? '邮箱已复制' : '复制失败，请手动记录邮箱', copied ? 'success' : 'error');
-                  }}
-                  className="p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
+                <a
+                  href={`mailto:${DEVELOPER_EMAIL}?subject=${encodeURIComponent('【Gifts应用反馈】')}`}
+                  className="v2-btn v2-btn-ghost w-full"
                 >
-                  <Copy className="w-4 h-4 text-[var(--eye-text-secondary)]" />
-                </button>
+                  或直接打开邮箱客户端发送
+                </a>
               )}
             </div>
-
-            {/* Feedback textarea */}
-            <textarea
-              value={feedbackText}
-              onChange={(e) => setFeedbackText(e.target.value)}
-              placeholder="请描述你遇到的问题或建议..."
-              rows={4}
-              className="w-full rounded-2xl border border-[var(--eye-border)] bg-[var(--eye-bg-secondary)] p-3 text-sm text-[var(--eye-text-primary)] placeholder:text-eye-text-secondary/50 resize-none focus:outline-none focus:ring-2 focus:ring-violet-400/50 transition-all"
-            />
-
-            {/* Send button */}
-            <button
-              onClick={handleSendFeedback}
-              className="w-full mt-4 h-11 rounded-xl bg-primary text-white font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-all hover:bg-[#7a8a4b] shadow-lg"
-            >
-              <Send className="w-4 h-4" />
-              发送反馈邮件
-            </button>
-
-            {/* Direct mailto link */}
-            {DEVELOPER_EMAIL && (
-              <a
-                href={`mailto:${DEVELOPER_EMAIL}?subject=${encodeURIComponent('【Gifts应用反馈】')}`}
-                className="block text-center text-xs text-violet-500 mt-3 hover:underline"
-              >
-                或直接打开邮箱客户端发送
-              </a>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
+          </V2Dialog>
+        )}
+      </div>
+    </MotionConfig>
   );
 };
 
-/* ── FeatureTile：苹果风网格单元格 ── */
+/* ── FeatureTile：更多功能里的网格单元格 ── */
 function FeatureTile({
   icon: Icon,
   label,
@@ -758,7 +760,7 @@ function FeatureTile({
   badge,
   onClick,
 }: {
-  icon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   label: string;
   desc: string;
   badge?: string;
@@ -767,25 +769,20 @@ function FeatureTile({
   return (
     <button
       onClick={onClick}
-      className="relative flex items-center gap-3 rounded-xl px-3 py-3 text-left bg-[var(--eye-bg-primary)] border border-[var(--eye-border)] hover:bg-[var(--eye-bg-secondary)] hover:border-[var(--eye-accent-soft)]/30 active:scale-[0.97] transition-all duration-150 group"
+      className="relative flex items-center gap-3 rounded-[var(--r-sm)] bg-[var(--paper-3)] p-3 text-left transition-colors hover:bg-[var(--sage-50)]"
     >
-      <div className="size-9 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0 group-hover:bg-primary/15 transition-colors">
-        <Icon className="w-[18px] h-[18px]" />
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="text-[var(--eye-text-primary)] text-sm font-medium leading-tight truncate">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-[var(--r-sm)] bg-[var(--sage-50)] text-[var(--sage-500)]">
+        <Icon className="size-[18px]" strokeWidth={1.75} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] font-medium leading-tight text-[var(--ink)]">
           {label}
-        </p>
-        <p className="text-[var(--eye-text-secondary)] text-[11px] mt-0.5 leading-tight truncate">
-          {desc}
-        </p>
-      </div>
-      {badge && (
-        <span className="absolute -top-1.5 -right-1.5 rounded-full bg-primary text-white text-[9px] px-1.5 py-0.5 font-semibold tracking-wide shadow-sm">
-          {badge}
         </span>
-      )}
+        <span className="mt-0.5 block truncate text-[13px] leading-tight text-[var(--ink-2)]">
+          {desc}
+        </span>
+      </span>
+      {badge && <span className="v2-badge absolute -right-1.5 -top-1.5">{badge}</span>}
     </button>
   );
 }
-
