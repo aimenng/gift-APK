@@ -188,3 +188,33 @@ PR #11 的 Codex 评审线程共提出三条 P2，全部以"先红后绿"方式�
 - 新增 `scripts/test-cloud-sync.mjs`（11 断言，真实 React + StrictMode + jsdom + 假 fetch）。修好后 11 passed / 0 failed；把修复回退到 HEAD 版本重跑是 9 passed / 2 failed，证明它真的钉住了这个回归。已加进 `package.json` 的 `test:qa`。
 - 灌 4 张不同比例的照片（1200×1600 / 1600×1200 / 1200×1200 / 1200×2200）后 390×844 实测：强制 eager 前后四个卡片高度 `before=[729,449,365,567]`、`after=[729,449,365,567]`、**`shift=[0,0,0,0]`**；story 视图同样每个条目都有 20px 宽的 blur 占位撑高度。
 - `npm test` 与 `npm run verify` 均通过（`VERIFICATION_COMPLETE steps=11 failed=0`，其中 `QA memories: 77 passed`、`QA cloud sync: 11 passed`）。
+
+## 2026-12-12 那年今日 + 在线状态
+
+需求文档 P5 的最后两项。两件事都落在 couple 租户边界内，都不写变更流（那年今日是读接口；presence 是 30s 心跳，写进变更流会把真内容挤出 500 行保留窗口）。
+
+**那年今日**
+
+| 位置 | 改动 |
+| --- | --- |
+| `backend/src/routes/app/memories.js` | 新增 `GET /memories/on-this-day`（`ON_THIS_DAY_MAX = 24`）。先 `select('id,date').eq('couple_id')` 拉整对的轻字段，在内存里筛出 `parsed !== target && parsed.slice(5) === monthDay`，按日期倒序取前 24，再 `.in('id', ids)` 取完整行并按筛选顺序重排 |
+| `src/features/timeline/OnThisDay.tsx` | 横向滚动的按年分组缩略图；可关闭，关闭状态按服务端 `date` 记进 localStorage，同一天不再出现 |
+
+`memories.date` 是 text 且历史上允许过 `2026/1/2` 这种宽松写法，所以筛选用 `parseStrictDateOnlyString` 在内存里做，而不是 SQL `like`。这样 `2026-02-30` 与带时间戳的值都会被严格闸门挡掉，不会被静默截断成合法日期。
+
+**在线状态**
+
+| 位置 | 改动 |
+| --- | --- |
+| `backend/supabase/migration_20261212_couple_root.sql` | 新增 `public.couple_presence`（`user_id` 主键、`couple_id`、`last_seen_at`）+ `idx_couple_presence_couple` + RLS |
+| `backend/src/routes/app/presence.js` | `POST /presence`：一次请求同时完成心跳 upsert 与读取全对快照，`online` 用**服务端时钟**判定（`PRESENCE_WINDOW_SECONDS = 90`） |
+| `src/lib/presence.ts` | `usePresence()`：挂载即 ping、可见时 30s 心跳、隐藏时停表且切回立刻补一次、失败静默 |
+| `src/features/home/widgets/PresenceChip.tsx` | 头像 + 名字 + 状态圆点，`aria-label="{name} {在线|离线}"` |
+
+离线阈值定 90 秒而不是 30 秒，是因为心跳间隔 30 秒，阈值等于间隔时单次丢包就会让伴侣界面闪一下离线。生产迁移**未执行**。
+
+**验证**
+
+- 新增 `scripts/test-qa-presence.mjs`（8 组 / 36 断言）：未登录 401、同日匹配（含去年/前年/三年前）、排除今天与别的日子、排除陌生人、日期倒序、非法日期 400（`2026-02-30` / `not-a-date` / 带时间戳）、空串回落服务端今天、`2025/1/2` 宽松写法仍合法、无匹配返回空数组而非 404、24 条上限且保留最近的、路人只看到自己、89 秒在线 / 91 秒离线、一小时前离线但仍带 `lastSeenAt`、反复 ping 只有一行、presence 不写变更流。
+- 390×844 真机实测 Home：`aria-label="阿岚 在线"`，`.v2-presence-dot.is-online` 存在。
+- `npm run verify` 通过（`VERIFICATION_COMPLETE steps=11 failed=0`，其中 `QA on-this-day/presence: 36 passed`）。

@@ -24,6 +24,7 @@ import {
   getUserByInviteCode,
   nowIso,
   syncConnectionSettings,
+  todayInShanghai,
   withAsync,
 } from '../../helpers.js';
 import { config } from '../../config.js';
@@ -102,6 +103,57 @@ router.get(
     }
 
     return res.json(response);
+  })
+);
+
+// 那年今日：同一个 MM-DD、但不是今天的那些回忆。
+//
+// 为什么不用 SQL like：memories.date 是 text，历史上允许过 "2026/1/2" 这种写法，
+// 库里到底存的什么格式不该由这个接口去猜。先把 (id, date) 这对轻字段整对拉出来
+// 在内存里按严格日期解析筛选，再按 id 取完整行——两条查询都只用 eq/in，
+// 真实 PostgREST 和测试 mock 行为一致。
+const ON_THIS_DAY_MAX = 24;
+
+router.get(
+  '/memories/on-this-day',
+  requireAuth,
+  withAsync(async (req, res) => {
+    const { coupleId } = await resolveCouple(req.userId);
+    const memberIds = await loadCoupleMemberIds(coupleId);
+
+    const requested = String(req.query?.date ?? '').trim();
+    const target = requested ? parseOptionalStrictDate(requested, 'date') : todayInShanghai();
+    const monthDay = target.slice(5);
+
+    const { data: dateRows, error: dateError } = await supabase
+      .from('memories')
+      .select('id,date')
+      .eq('couple_id', coupleId);
+    if (dateError) throw dateError;
+
+    const matches = (dateRows || [])
+      .map((row) => ({ id: row.id, date: parseStrictDateOnlyString(row.date) }))
+      .filter((row) => row.date && row.date !== target && row.date.slice(5) === monthDay)
+      .sort((left, right) => (left.date < right.date ? 1 : left.date > right.date ? -1 : 0))
+      .slice(0, ON_THIS_DAY_MAX);
+
+    if (matches.length === 0) {
+      return res.json({ date: target, memories: [] });
+    }
+
+    const ids = matches.map((row) => row.id);
+    const [rowsResult, authorMap] = await Promise.all([
+      supabase.from('memories').select('*').eq('couple_id', coupleId).in('id', ids),
+      loadUserMapByIds(memberIds),
+    ]);
+    if (rowsResult.error) throw rowsResult.error;
+
+    const mapped = await mapMemoriesForResponse(rowsResult.data || [], authorMap);
+    // .in 不保证顺序，按筛选出来的日期倒序排回去。
+    const rank = new Map(ids.map((id, index) => [id, index]));
+    mapped.sort((left, right) => (rank.get(left.id) ?? 0) - (rank.get(right.id) ?? 0));
+
+    return res.json({ date: target, memories: mapped });
   })
 );
 

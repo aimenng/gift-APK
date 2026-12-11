@@ -37,6 +37,7 @@ import {
   toDateInputValue,
 } from '@/features/timeline/timelineUtils';
 import type { TimelineSortOrder, TimelineViewMode } from '@/features/timeline/timelineUtils';
+import { OnThisDay } from '@/features/timeline/OnThisDay';
 
 /**
  * 回忆墙的图：先撑住版位，再淡入原图。
@@ -774,6 +775,8 @@ export const TimelinePage: React.FC = () => {
             </div>
           </section>
         )}
+
+        <OnThisDay refreshKey={memories.length} onOpenImage={setSelectedImage} />
 
         {sortedMemories.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 px-6 animate-fade-in text-center">

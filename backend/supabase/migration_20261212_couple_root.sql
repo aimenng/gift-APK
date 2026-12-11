@@ -351,3 +351,20 @@ drop trigger if exists trg_users_drop_orphaned_couple on public.users;
 create trigger trg_users_drop_orphaned_couple
   after delete on public.users
   for each row execute function public.drop_orphaned_couple();
+
+-- ─── couple presence (new in 2.0) ─────────────────────────────────────────
+-- Presence is deliberately NOT a couple_events row: a heartbeat every 30s per
+-- member would flood the change feed and push real content out of the 500-row
+-- retention window. It gets its own table and its own ping endpoint instead.
+-- One row per user, upserted on every ping, so the table never grows.
+create table if not exists public.couple_presence (
+  user_id uuid primary key references public.users(id) on delete cascade,
+  couple_id uuid not null references public.couples(id) on delete cascade,
+  last_seen_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_couple_presence_couple
+  on public.couple_presence (couple_id, last_seen_at desc);
+
+alter table public.couple_presence enable row level security;

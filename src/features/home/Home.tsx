@@ -17,6 +17,8 @@ import { MoodToday } from './widgets/MoodToday';
 import { WishProgress } from './widgets/WishProgress';
 import { ThumbkissWidget } from './widgets/ThumbkissWidget';
 import { CapsuleWidget } from './widgets/CapsuleWidget';
+import { PresenceChip } from './widgets/PresenceChip';
+import { usePresence } from '@/lib/presence';
 import { WishListModal } from '@/features/wishes/WishListModal';
 import { DailyMoodModal } from '@/features/mood/DailyMoodModal';
 import { ThumbkissModal } from '@/features/thumbkiss/ThumbkissModal';
@@ -31,6 +33,8 @@ interface HomeProps {
 export const HomePage = ({ onOpenWall, onOpenAnniversary, onOpenProfile }: HomeProps) => {
   const { currentUser, partner } = useAuth();
   const data = useHomeData();
+  const presence = usePresence(Boolean(currentUser?.id));
+  const partnerPresence = presence.find((member) => !member.isSelf) ?? null;
   const [openModal, setOpenModal] = useState<'wishes' | 'mood' | 'thumbkiss' | 'capsule' | null>(
     null
   );
@@ -38,11 +42,11 @@ export const HomePage = ({ onOpenWall, onOpenAnniversary, onOpenProfile }: HomeP
   return (
     <MotionConfig reducedMotion="user">
       <div className="v2-page flex min-h-full flex-col gap-5 pb-28 pt-6">
-        <header className="flex items-baseline justify-between px-[var(--page-gutter)]">
+        <header className="flex items-center justify-between px-[var(--page-gutter)]">
           <h1 className="text-[28px] font-semibold leading-tight tracking-tight">
             {greeting()}，{currentUser?.name || '你'}
           </h1>
-          {partner?.name && <span className="v2-caption">{partner.name}</span>}
+          <PresenceChip member={partnerPresence} />
         </header>
 
         {data.error && (

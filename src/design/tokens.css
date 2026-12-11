@@ -327,3 +327,48 @@
     transform: none !important;
   }
 }
+
+/* ─── presence ──────────────────────────────────────────────────────────── */
+
+@keyframes v2-presence-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+.v2-presence-dot {
+  position: relative;
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--ink-3);
+  flex: none;
+}
+
+.v2-presence-dot.is-online {
+  background: var(--success);
+}
+
+/* 呼吸光圈只在真正在线时出现：离线时画一个一直在跳的光圈是误导。 */
+.v2-presence-dot.is-online::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  animation: v2-presence-breathe var(--breathe) var(--ease-out) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v2-presence-dot.is-online::after {
+    animation: none;
+    opacity: 0;
+  }
+}
