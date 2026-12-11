@@ -2,9 +2,15 @@ import React from 'react';
 
 interface ThemeToggleProps {
     className?: string;
+    /**
+     * 覆盖 .theme-toggle 的 --base-scale（src/index.css:401，默认 48px）。
+     * 开关的所有尺寸都是 em：默认 48px 会渲染成 216×96 的巨型开关，
+     * 放进 v2 卡片里会把左侧文字列挤到 36px 宽、标题折成两行。
+     */
+    scale?: number;
 }
 
-export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className = '' }) => {
+export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className = '', scale }) => {
     const handleToggle = () => {
         const html = document.documentElement;
         const isDark = html.classList.contains('dark');
@@ -21,6 +27,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className = '' }) => {
     return (
         <button
             className={`theme-toggle ${className}`}
+            style={scale ? ({ '--base-scale': `${scale}px` } as React.CSSProperties) : undefined}
             onClick={handleToggle}
             role="switch"
             aria-label="切换主题"

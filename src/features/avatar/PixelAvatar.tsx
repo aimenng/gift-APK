@@ -802,26 +802,27 @@ export const PixelAvatarShowcase: React.FC<PixelAvatarShowcaseProps> = ({ isOpen
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 backdrop-blur-xl"
+      className="fixed inset-0 z-[100] flex items-center justify-center"
       onClick={onClose}
     >
+      <div className="v2-modal-backdrop" />
       <div
-        className="relative w-full max-w-md mx-4 rounded-[28px] bg-eye-bg-secondary shadow-2xl overflow-hidden"
+        className="v2-page relative z-[51] mx-4 w-full max-w-md overflow-hidden rounded-[var(--r-lg)]"
         onClick={(e) => e.stopPropagation()}
-        style={{ boxShadow: '0 0 0 0.5px rgba(0,0,0,0.04), 0 20px 60px rgba(0,0,0,0.15)' }}
+        style={{ boxShadow: 'var(--shadow-float)' }}
       >
         {/* Header */}
         <div className="flex items-center justify-between p-5 pb-0">
-          <h2 className="text-lg font-semibold text-eye-text-primary tracking-tight">
+          <h2 className="v2-title">
             ✨ 像素小兰
           </h2>
           <button
             type="button"
             aria-label="关闭"
             onClick={onClose}
-            className="p-2 rounded-full hover:bg-eye-bg-tertiary transition-colors"
+            className="v2-icon-btn"
           >
-            <X className="w-5 h-5 text-eye-text-secondary" />
+            <X className="size-5" />
           </button>
         </div>
 
@@ -866,8 +867,8 @@ export const PixelAvatarShowcase: React.FC<PixelAvatarShowcaseProps> = ({ isOpen
         <div className="pixel-avatar-meta p-5 pt-3">
           <div className="flex items-center justify-between mb-3">
             <div>
-              <h3 className="text-base font-semibold text-eye-text-primary">{avatar.name}</h3>
-              <p className="text-sm text-eye-text-secondary mt-0.5">{avatar.subtitle}</p>
+              <h3 className="v2-subtitle">{avatar.name}</h3>
+              <p className="v2-caption mt-0.5">{avatar.subtitle}</p>
             </div>
             <button
               onClick={() => {
@@ -894,7 +895,7 @@ export const PixelAvatarShowcase: React.FC<PixelAvatarShowcaseProps> = ({ isOpen
                 link.href = canvas.toDataURL();
                 link.click();
               }}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-eye-accent text-white text-sm font-medium hover:opacity-90 transition-all active:scale-95"
+              className="v2-btn v2-btn-primary !min-h-0 !px-4 !py-2"
             >
               <Download className="w-4 h-4" />
               下载
@@ -906,7 +907,7 @@ export const PixelAvatarShowcase: React.FC<PixelAvatarShowcaseProps> = ({ isOpen
             {avatar.features.map((feature) => (
               <span
                 key={feature}
-                className="px-2.5 py-1 text-xs rounded-full bg-eye-accent-soft text-eye-text-secondary"
+                className="v2-chip"
               >
                 {feature}
               </span>
@@ -921,11 +922,12 @@ export const PixelAvatarShowcase: React.FC<PixelAvatarShowcaseProps> = ({ isOpen
                 type="button"
                 aria-label={`形象 ${i + 1}`}
                 onClick={() => setIndex(i)}
-                className={`w-2 h-2 rounded-full transition-all duration-300 ${
-                  i === index
-                    ? 'bg-eye-accent w-6'
-                    : 'bg-eye-border hover:bg-eye-text-tertiary'
+                className={`h-2 rounded-full transition-all duration-300 ${
+                  i === index ? 'w-6' : 'w-2'
                 }`}
+                style={{
+                  background: i === index ? 'var(--sage-500)' : 'var(--hairline)',
+                }}
               />
             ))}
           </div>

@@ -309,7 +309,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                       </p>
                     </div>
                   </div>
-                  <ThemeToggle className="shrink-0" />
+                  <ThemeToggle className="shrink-0" scale={16} />
                 </div>
               </motion.section>
 

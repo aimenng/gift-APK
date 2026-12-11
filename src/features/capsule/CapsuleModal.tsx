@@ -218,6 +218,12 @@ export const CapsuleModal: React.FC<CapsuleModalProps> = ({ isOpen, onClose }) =
           </button>
         </div>
 
+        {/*
+          composing 且一个胶囊都没有时，这个容器里没有任何子节点，只会剩下 py-4 的
+          32px 空带夹在标题栏和表单之间，看上去像渲染坏了。空态本来就是「去写一个」
+          的引导，表单已经打开时不必再占位。
+        */}
+        {(loading || capsules.length > 0 || !composing) && (
         <div className="flex-1 overflow-y-auto px-5 py-4">
           {loading && capsules.length === 0 && (
             <p className="v2-caption py-8 text-center">正在取回胶囊…</p>
@@ -270,8 +276,16 @@ export const CapsuleModal: React.FC<CapsuleModalProps> = ({ isOpen, onClose }) =
             </section>
           )}
         </div>
+        )}
 
-        <div className="px-5 py-4" style={{ borderTop: '1px solid var(--hairline)' }}>
+        <div
+          className="px-5 py-4"
+          style={
+            loading || capsules.length > 0 || !composing
+              ? { borderTop: '1px solid var(--hairline)' }
+              : undefined
+          }
+        >
           {composing ? (
             <div className="flex flex-col gap-3">
               <input

@@ -680,26 +680,27 @@ export const AnimatedAvatarShowcase: React.FC<AnimatedAvatarShowcaseProps> = ({ 
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-[100] flex items-center justify-center animate-fade-in"
       onClick={onClose}
     >
+      <div className="v2-modal-backdrop" />
       <div
-        className="relative rounded-[28px] p-6 pb-8 shadow-[0_8px_40px_rgba(0,0,0,0.16)] max-w-sm w-full mx-4 animate-slide-up"
-        style={{ background: 'var(--eye-bg-primary)' }}
+        className="v2-page relative z-[51] mx-4 w-full max-w-sm rounded-[var(--r-lg)] p-6 pb-8 animate-slide-up"
+        style={{ boxShadow: 'var(--shadow-float)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <button
           onClick={onClose}
           aria-label="关闭"
-          className="absolute top-4 right-4 p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors z-10"
+          className="v2-icon-btn absolute right-4 top-4 z-10"
         >
-          <X className="w-5 h-5 text-[var(--eye-text-secondary)]" />
+          <X className="size-5" />
         </button>
 
-        <h3 className="text-center text-lg font-bold text-[var(--eye-text-primary)] mb-1">
+        <h3 className="v2-title mb-1 text-center">
           🎨 动画小兰
         </h3>
-        <p className="text-center text-xs text-[var(--eye-text-secondary)] mb-3">
+        <p className="v2-caption mb-3 text-center">
           左右滑动切换形象
         </p>
 
@@ -711,10 +712,11 @@ export const AnimatedAvatarShowcase: React.FC<AnimatedAvatarShowcaseProps> = ({ 
               aria-label={av.name}
               onClick={() => setActiveIndex(i)}
               className={`h-2 rounded-full transition-all duration-300 ${
-                i === activeIndex
-                  ? 'bg-primary w-6'
-                  : 'bg-eye-text-secondary/25 w-2'
+                i === activeIndex ? 'w-6' : 'w-2'
               }`}
+              style={{
+                background: i === activeIndex ? 'var(--sage-500)' : 'var(--ink-3)',
+              }}
             />
           ))}
         </div>
@@ -747,10 +749,10 @@ export const AnimatedAvatarShowcase: React.FC<AnimatedAvatarShowcaseProps> = ({ 
         </div>
 
         <div className="pixel-avatar-meta">
-          <p className="text-center text-sm font-semibold text-[var(--eye-text-primary)]">
+          <p className="v2-subtitle text-center">
             {activeAvatar.name}
           </p>
-          <p className="text-center text-xs text-[var(--eye-text-secondary)]">
+          <p className="v2-caption text-center">
             {activeAvatar.subtitle}
           </p>
         </div>
@@ -759,7 +761,7 @@ export const AnimatedAvatarShowcase: React.FC<AnimatedAvatarShowcaseProps> = ({ 
           {activeAvatar.tags.map((tag) => (
             <span
               key={tag}
-              className="px-2.5 py-1 bg-primary/10 text-primary text-xs rounded-full font-medium"
+              className="v2-chip"
             >
               {tag}
             </span>
@@ -768,7 +770,7 @@ export const AnimatedAvatarShowcase: React.FC<AnimatedAvatarShowcaseProps> = ({ 
 
         <button
           onClick={handleDownload}
-          className="w-full mt-5 h-11 rounded-xl bg-primary text-white font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-all hover:opacity-90 shadow-md"
+          className="v2-btn v2-btn-primary mt-5 w-full"
         >
           <Download className="w-4 h-4" />
           下载卡通头像
