@@ -32,6 +32,7 @@ import {
   persistMemoryImageDetailed,
   removeStoredMemoryImages,
   resolveMemoryImageUrl,
+  validateMemoryBlurInput,
   validateMemoryImageInput,
 } from '../../imageStorage.js';
 import * as __services from '../../services/appServices.js';
@@ -108,7 +109,7 @@ router.post(
   '/memories',
   requireAuth,
   withAsync(async (req, res) => {
-    const { title, date, image, rotation } = req.body || {};
+    const { title, date, image, imageBlur, rotation } = req.body || {};
     if (!title || !date || !image) {
       throw buildHttpError(400, 'title、date、image 为必填项');
     }
@@ -122,6 +123,7 @@ router.post(
     const normalizedRotation = normalizeMemoryRotation(rotation);
 
     validateMemoryImageInput(image);
+    const normalizedBlur = validateMemoryBlurInput(imageBlur);
 
     pruneRecentMemoryCreateMap();
     const dedupKey = buildMemoryCreateDedupKey(req.userId, normalizedTitle, normalizedDate, image);
@@ -154,6 +156,7 @@ router.post(
         title: normalizedTitle,
         date: normalizedDate,
         image: imageValue,
+        image_blur: normalizedBlur,
         rotation: normalizedRotation || pickRandomRotation(),
       };
 
@@ -227,6 +230,7 @@ router.post(
         }
 
         validateMemoryImageInput(image);
+        const itemBlur = validateMemoryBlurInput(item?.imageBlur);
 
         let imageValue = image;
         try {
@@ -247,6 +251,7 @@ router.post(
           title,
           date,
           image: imageValue,
+          image_blur: itemBlur,
           rotation: rotation || pickRandomRotation(),
         };
       });
@@ -288,7 +293,7 @@ router.patch(
   requireAuth,
   withAsync(async (req, res) => {
     const payload = {};
-    const { title, date, image, rotation } = req.body || {};
+    const { title, date, image, imageBlur, rotation } = req.body || {};
 
     const { data: existingMemory, error: existingError } = await supabase
       .from('memories')
@@ -323,6 +328,14 @@ router.patch(
         console.warn('[memory-image-update] fallback to inline image:', error?.message || error);
         payload.image = image;
       }
+      // 换了图却没给新的占位图：旧模糊图和新图对不上，必须清掉，
+      // 否则原图加载完之前会先闪一张不相干的图。
+      if (imageBlur === undefined) {
+        payload.image_blur = null;
+      }
+    }
+    if (imageBlur !== undefined) {
+      payload.image_blur = validateMemoryBlurInput(imageBlur);
     }
     if (typeof rotation === 'string') {
       const normalizedRotation = normalizeMemoryRotation(rotation);

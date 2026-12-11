@@ -160,3 +160,31 @@ PR #11 的 Codex 评审线程共提出三条 P2，全部以"先红后绿"方式�
 | 3 | `src/shared/ui/LoveTimer.tsx` | 秒位每 1 秒触发 `animate-slide-up`（`translateY(100%)` 起步 + 300ms 提前摘除 class），数字有约 30% 的时间被 `overflow-hidden` 裁掉一半，首页计时器看起来像渲染错误 | 新增 `love-timer-tick`（38% 位移、0.3s、跑完整段），删除多余的 `isFlipping` 状态 |
 
 验证：390×844 真机视口逐项截图确认（25:00 静止、运行中弧线与圆点、暗色、三表盘样式、霓虹主题、等待动画、首页计时器），`npx tsc --noEmit` 与 `npm run verify`（`VERIFICATION_COMPLETE steps=11 failed=0`）均通过。
+
+## 2026-12-12 回忆墙模糊占位 + 云同步 StrictMode 死锁修复
+
+按需求文档「回忆墙瀑布流 + 懒加载 + blurhash」补齐占位层。`memories.image_blur` 列在 `migration_20261212_couple_root.sql` 里已经建好但前后端都没人用，是死列；这次把它接到写、读、渲染三层。
+
+**占位链路**
+
+| 位置 | 改动 |
+| --- | --- |
+| `backend/src/imageStorage.js` | 新增 `createImageBlurDataUrl(buffer)`：用 sharp 生成 20px 宽 JPEG（quality 55）再转 data URL，供写入时算占位 |
+| `backend/src/routes/app/memories.js` | POST / batch / PATCH 三处写入 `image_blur`（有内联图才算，失败不阻塞写入） |
+| `backend/src/mappers.js` | `mapMemory` 输出 `imageBlur`（`image_blur` 为空时给 `null`，前端据此决定要不要占位层） |
+| `src/shared/types.ts` | `Memory` 增加 `imageBlur?: string \| null` |
+| `src/shared/utils/imageUpload.ts` | 压缩后顺带产出 `blur` data URL，随 multipart 一起提交 |
+| `src/features/timeline/Timeline.tsx` | 新增 `MemoryPhoto` 组件：blur 占位图撑住高度（`block w-full h-auto scale-110 blur-md`），主图 `absolute inset-0 object-cover` 淡入；masonry 与 story 两处渲染点都换成它 |
+
+**两个顺带发现并修掉的缺陷**
+
+| # | 位置 | 问题 | 修复 |
+| --- | --- | --- | --- |
+| 1 | `src/index.css:1546-1549` | `@media (max-width: 420px) { .memory-masonry { column-count: 1; } }` 让 390px 主流手机上的瀑布流退化成单列，等于没有瀑布流 | 断点改为 `max-width: 340px`；实测 `cols: "2"`，四块 rect 落在两列 |
+| 2 | `src/app/data/useCloudAppState.ts` | in-flight 用布尔 + `finally` 里按 epoch 提前 return：React StrictMode 的 setup→cleanup→setup 会作废第一次同步的 epoch，第二次 setup 看到 in-flight 只排队，而第一次的 finally 因 epoch 不匹配直接 return，标志永远解不掉、排队的那次永远没人跑。**本地开发下回忆与纪念日永远是空的**，生产没有 StrictMode 才碰巧没炸；500 失败路径在 StrictMode 下同样死锁 | 改 `syncInFlightEpochRef: number \| null`，`finally` 只释放自己认领的那次 epoch 并补跑排队；`onAuthTokenChange` 改成只置 `syncQueuedRef` 而不抢标志 |
+
+**验证**
+
+- 新增 `scripts/test-cloud-sync.mjs`（11 断言，真实 React + StrictMode + jsdom + 假 fetch）。修好后 11 passed / 0 failed；把修复回退到 HEAD 版本重跑是 9 passed / 2 failed，证明它真的钉住了这个回归。已加进 `package.json` 的 `test:qa`。
+- 灌 4 张不同比例的照片（1200×1600 / 1600×1200 / 1200×1200 / 1200×2200）后 390×844 实测：强制 eager 前后四个卡片高度 `before=[729,449,365,567]`、`after=[729,449,365,567]`、**`shift=[0,0,0,0]`**；story 视图同样每个条目都有 20px 宽的 blur 占位撑高度。
+- `npm test` 与 `npm run verify` 均通过（`VERIFICATION_COMPLETE steps=11 failed=0`，其中 `QA memories: 77 passed`、`QA cloud sync: 11 passed`）。

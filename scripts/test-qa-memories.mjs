@@ -298,6 +298,81 @@ console.log('\n[9] 删除：自己的能删');
   check('库里真的没了', rows().length === before - 1 && !rows().some((r) => r.id === memoryId));
 }
 
+console.log('\n[10] 模糊占位图（imageBlur）：白名单、长度与清除语义');
+{
+  const BLUR = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAEBAQEBAQ==';
+  const rowOf = (id) => rows().find((r) => r.id === id);
+
+  const withBlur = await post('/api/memories', tokenA, {
+    title: '带占位图',
+    date: '2026-08-01',
+    image: PNG,
+    imageBlur: BLUR,
+  });
+  const blurId = withBlur.payload?.memory?.id;
+  check('带 imageBlur -> 201', withBlur.status === 201, brief(withBlur));
+  check('响应里带回了 imageBlur', withBlur.payload?.memory?.imageBlur === BLUR, brief(withBlur));
+  check('库里 image_blur 落的是原值', rowOf(blurId)?.image_blur === BLUR);
+
+  const noBlur = await post('/api/memories', tokenA, { title: '没有占位图', date: '2026-08-02', image: PNG });
+  check('不带 imageBlur -> 201', noBlur.status === 201, brief(noBlur));
+  check('响应里 imageBlur 是空串而不是 null', noBlur.payload?.memory?.imageBlur === '', brief(noBlur));
+  check('库里 image_blur 是 null', rowOf(noBlur.payload?.memory?.id)?.image_blur === null);
+
+  const blankBlur = await post('/api/memories', tokenA, { title: '空白占位图', date: '2026-08-03', image: PNG, imageBlur: '   ' });
+  check('空白 imageBlur 当作没有 -> 201', blankBlur.status === 201, brief(blankBlur));
+  check('空白 imageBlur 落库是 null', rowOf(blankBlur.payload?.memory?.id)?.image_blur === null);
+
+  const before = rows().length;
+  const numericBlur = await post('/api/memories', tokenA, { title: '数字占位图', date: '2026-08-04', image: PNG, imageBlur: 12345 });
+  check('数字 imageBlur -> 400', numericBlur.status === 400, `got ${numericBlur.status}`);
+  const linkBlur = await post('/api/memories', tokenA, {
+    title: '外链占位图',
+    date: '2026-08-04',
+    image: PNG,
+    imageBlur: 'https://images.unsplash.com/photo-1?w=20',
+  });
+  check('https:// 占位图 -> 400', linkBlur.status === 400, `got ${linkBlur.status}`);
+  const svgBlur = await post('/api/memories', tokenA, { title: 'SVG 占位图', date: '2026-08-04', image: PNG, imageBlur: SVG });
+  check('image/svg+xml 占位图 -> 400', svgBlur.status === 400, `got ${svgBlur.status}`);
+  const hugeBlur = await post('/api/memories', tokenA, {
+    title: '超长占位图',
+    date: '2026-08-04',
+    image: PNG,
+    imageBlur: `data:image/jpeg;base64,${'A'.repeat(5000)}`,
+  });
+  check('超长 imageBlur（>4096）-> 400', hugeBlur.status === 400, `got ${hugeBlur.status}`);
+  check('非法 imageBlur 一条都没落库', rows().length === before, `before=${before} after=${rows().length}`);
+
+  const batchBlur = await post('/api/memories/batch', tokenA, {
+    memories: [{ title: '批量占位图', date: '2026-08-05', image: PNG, imageBlur: BLUR }],
+  });
+  check('批量带 imageBlur -> 201', batchBlur.status === 201, brief(batchBlur));
+  check('批量响应里带回了 imageBlur', batchBlur.payload?.memories?.[0]?.imageBlur === BLUR, brief(batchBlur));
+  const batchBadBlur = await post('/api/memories/batch', tokenA, {
+    memories: [{ title: '批量坏占位图', date: '2026-08-06', image: PNG, imageBlur: 'javascript:alert(1)' }],
+  });
+  check('批量某项 imageBlur 非法 -> 400', batchBadBlur.status === 400, `got ${batchBadBlur.status}`);
+
+  // 只改标题：占位图必须留着，否则老照片一编辑就退回「加载前高度为 0」。
+  const titleOnly = await patch(`/api/memories/${blurId}`, tokenA, { title: '带占位图（改标题）' });
+  check('只改标题 -> 200', titleOnly.status === 200, brief(titleOnly));
+  check('只改标题不清掉占位图', rowOf(blurId)?.image_blur === BLUR);
+
+  // 换了图却没给新占位图：旧模糊图和新图对不上，必须清掉。
+  const swapped = await patch(`/api/memories/${blurId}`, tokenA, { image: PNG });
+  check('换图不带 imageBlur -> 200', swapped.status === 200, brief(swapped));
+  check('换图后占位图被清掉', rowOf(blurId)?.image_blur === null);
+
+  const resupplied = await patch(`/api/memories/${blurId}`, tokenA, { imageBlur: BLUR });
+  check('单独补 imageBlur -> 200', resupplied.status === 200, brief(resupplied));
+  check('单独补的占位图落库', rowOf(blurId)?.image_blur === BLUR);
+
+  const badBlurPatch = await patch(`/api/memories/${blurId}`, tokenA, { imageBlur: 'not-a-data-url' });
+  check('编辑成非法 imageBlur -> 400', badBlurPatch.status === 400, `got ${badBlurPatch.status}`);
+  check('非法编辑没有改坏库里的占位图', rowOf(blurId)?.image_blur === BLUR);
+}
+
 console.log(`\nQA memories: ${pass} passed, ${fail} failed`);
 if (fail) {
   console.log('\n失败项：');

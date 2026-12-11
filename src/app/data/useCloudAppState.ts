@@ -22,7 +22,12 @@ export const useCloudAppState = () => {
   }>(DEFAULT_CONNECTION);
   const [hasCloudSession, setHasCloudSession] = useState<boolean>(() => Boolean(getAuthToken()));
   const [pendingBindingRequests, setPendingBindingRequests] = useState<PendingBindingRequest[]>([]);
-  const syncInFlightRef = useRef(false);
+  // 记录「正在飞的那次同步的 epoch」，而不是一个布尔。布尔 + finally 里按 epoch 提前 return
+  // 会漏释放：StrictMode 的 setup→cleanup→setup 会把第一次同步的 epoch 作废，
+  // 第二次 setup 看到 in-flight 就只排队，而第一次的 finally 因为 epoch 不匹配直接 return，
+  // 标志永远解不掉，排队的那次也永远没人跑——本地开发下回忆、纪念日永远是空的。
+  // 改成按 epoch 认领：谁发起的谁释放，释放时顺手把排队的补上。
+  const syncInFlightEpochRef = useRef<number | null>(null);
   const syncQueuedRef = useRef(false);
   const syncEpochRef = useRef(0);
   const lastFullSyncAtRef = useRef(0);
@@ -44,13 +49,13 @@ export const useCloudAppState = () => {
   };
 
   const syncFromCloud = async (mode: CloudSyncMode = 'full') => {
-    if (syncInFlightRef.current) {
+    if (syncInFlightEpochRef.current !== null) {
       syncQueuedRef.current = true;
       return;
     }
-    syncInFlightRef.current = true;
     const syncEpoch = syncEpochRef.current + 1;
     syncEpochRef.current = syncEpoch;
+    syncInFlightEpochRef.current = syncEpoch;
 
     try {
       const token = getAuthToken();
@@ -161,11 +166,14 @@ export const useCloudAppState = () => {
       }
       console.error('Failed to sync cloud app state:', error);
     } finally {
-      if (syncEpochRef.current !== syncEpoch) return;
-      syncInFlightRef.current = false;
-      if (syncQueuedRef.current) {
-        syncQueuedRef.current = false;
-        void syncFromCloud('full');
+      // 只释放自己认领的那一次。别人（token 变化、StrictMode 重挂）已经另起一次时，
+      // 标志归别人管，不能在这里清掉。
+      if (syncInFlightEpochRef.current === syncEpoch) {
+        syncInFlightEpochRef.current = null;
+        if (syncQueuedRef.current) {
+          syncQueuedRef.current = false;
+          void syncFromCloud('full');
+        }
       }
     }
   };
@@ -176,9 +184,9 @@ export const useCloudAppState = () => {
       void syncFromCloud('full');
     });
     const unsubscribeAuth = onAuthTokenChange(() => {
+      // 作废在飞的那次，但不抢它的 in-flight 标志：它结束时自己会释放并把这次排队补上。
       syncEpochRef.current += 1;
-      syncInFlightRef.current = false;
-      syncQueuedRef.current = false;
+      syncQueuedRef.current = true;
       lastFullSyncAtRef.current = 0;
       setMemories([]);
       setYearStats([]);

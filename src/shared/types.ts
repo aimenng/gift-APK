@@ -43,6 +43,8 @@ export interface Memory {
   title: string;
   date: string;
   image: string;
+  /** ~20px 宽的模糊占位图 data URL，原图加载完之前占住版位；旧数据为空串。 */
+  imageBlur?: string;
   rotation: string;
   userId?: string;
   author?: ContentAuthor | null;

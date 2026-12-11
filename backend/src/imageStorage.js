@@ -172,6 +172,31 @@ export const validateMemoryImageInput = (image) => {
   }
 };
 
+// 回忆墙的模糊占位图：客户端把原图缩到 ~20px 宽再压成 JPEG data URL 传上来，
+// 用来在原图加载完之前占住版位。必须比原图小两个数量级，所以单独限长，
+// 不走 ensureDataUrlSizeWithinLimit（那是给 10MB 原图用的）。
+export const MEMORY_BLUR_MAX_LENGTH = 4096;
+
+export const validateMemoryBlurInput = (blur) => {
+  if (blur === undefined || blur === null) return null;
+  if (typeof blur !== 'string') {
+    throw buildHttpError(400, 'imageBlur 必须是字符串');
+  }
+  const value = blur.trim();
+  if (!value) return null;
+  if (value.length > MEMORY_BLUR_MAX_LENGTH) {
+    throw buildHttpError(400, `imageBlur 过长（≤${MEMORY_BLUR_MAX_LENGTH} 字符）`);
+  }
+  const parsed = parseDataUrl(value);
+  if (!parsed) {
+    throw buildHttpError(400, 'imageBlur 必须是 data URL');
+  }
+  if (!ALLOWED_INLINE_IMAGE_MIMES.has(parsed.mime)) {
+    throw buildHttpError(400, `不支持的占位图格式：${parsed.mime}`);
+  }
+  return value;
+};
+
 export const toStorageRef = (storageKey) => {
   if (!storageKey) return '';
   return `${STORAGE_REF_PREFIX}${storageKey}`;

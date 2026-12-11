@@ -146,6 +146,10 @@ await fsp.writeFile(
     'SUPABASE_SERVICE_ROLE_KEY=mock-dev-service-role-key',
     'JWT_SECRET=mock-dev-jwt-secret-not-for-production',
     'AUTH_UNIFORM_MIN_LATENCY_MS=50',
+    // 内存 mock 只实现了 PostgREST，没有对象存储。不关掉图片桶的话，
+    // 第一次上传照片就会打在 /storage/v1/bucket/gifts-memories 上报「未知路径」，
+    // 本地预览里根本加不了照片。关掉后图片按 data URL 内联落库，够看效果。
+    'IMAGE_STORAGE_ENABLED=false',
   ].join('\n')
 );
 process.env.BACKEND_ENV_FILE = envFile;

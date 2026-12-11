@@ -20,7 +20,7 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { Modal } from '@/shared/ui/Modal';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { PublisherBadge } from '@/shared/ui/PublisherBadge';
-import { validateFiles, compressImage, fileToBase64, getPhotoMetadata } from '@/shared/utils/imageUpload';
+import { validateFiles, compressImage, fileToBase64, createBlurPlaceholder, getPhotoMetadata } from '@/shared/utils/imageUpload';
 import { getDateValidationError, getMinDate, getMaxDate } from '@/shared/utils/dateValidation';
 import { useToast } from '@/shared/ui/Toast';
 import { Memory, YearStat } from '@/shared/types';
@@ -37,6 +37,51 @@ import {
   toDateInputValue,
 } from '@/features/timeline/timelineUtils';
 import type { TimelineSortOrder, TimelineViewMode } from '@/features/timeline/timelineUtils';
+
+/**
+ * 回忆墙的图：先撑住版位，再淡入原图。
+ *
+ * 之前直接 <img className="w-full h-auto">，图片加载完之前高度是 0，
+ * 瀑布流会随着图片一张张到达反复重排。占位图只有 ~20px 宽、内联在 data URL 里，
+ * 浏览器拿到它的宽高比几乎不要时间，于是版位先由占位图定下来，原图淡入即可。
+ * 老数据没有占位图（imageBlur 为空）时退回原行为，不引入回归。
+ */
+const MemoryPhoto: React.FC<{ src: string; blur?: string; alt: string; className?: string }> = ({
+  src,
+  blur,
+  alt,
+  className = '',
+}) => {
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => setLoaded(false), [src]);
+
+  if (!blur) {
+    return <img src={src} alt={alt} loading="lazy" className={`w-full h-auto ${className}`} />;
+  }
+
+  return (
+    <span className="relative block overflow-hidden">
+      <img
+        src={blur}
+        alt=""
+        aria-hidden="true"
+        className="block w-full h-auto scale-110 blur-md"
+      />
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        ref={(node) => {
+          if (node?.complete) setLoaded(true);
+        }}
+        onLoad={() => setLoaded(true)}
+        className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${
+          loaded ? 'opacity-100' : 'opacity-0'
+        } ${className}`}
+      />
+    </span>
+  );
+};
 
 export const TimelinePage: React.FC = () => {
   const {
@@ -61,6 +106,7 @@ export const TimelinePage: React.FC = () => {
   const [date, setDate] = useState('');
   const [detectedDateTime, setDetectedDateTime] = useState<string | null>(null);
   const [imageUrl, setImageUrl] = useState('');
+  const [imageBlur, setImageBlur] = useState('');
   const [isUploading, setIsUploading] = useState(false);
   const [isSavingMemory, setIsSavingMemory] = useState(false);
   const [isBatchUploading, setIsBatchUploading] = useState(false);
@@ -335,6 +381,7 @@ export const TimelinePage: React.FC = () => {
     setDate('');
     setDetectedDateTime(null);
     setImageUrl('');
+    setImageBlur('');
     setUploadError('');
     setDateError(null);
     setEditingMemory(null);
@@ -362,6 +409,7 @@ export const TimelinePage: React.FC = () => {
 
     setUploadError('');
     setImageUrl('');
+    setImageBlur('');
     setDetectedDateTime(null);
     setIsUploading(true);
 
@@ -375,9 +423,11 @@ export const TimelinePage: React.FC = () => {
       const metadata = await getPhotoMetadata(file);
       const compressed = await compressImage(file, 2.2, 1440);
       const base64 = await fileToBase64(compressed);
+      const blur = await createBlurPlaceholder(base64);
       if (uploadTaskRef.current !== uploadTaskId) return;
 
       setImageUrl(base64);
+      setImageBlur(blur);
       if (!date) {
         const nextDate = toDateInputValue(metadata.date);
         setDate(nextDate);
@@ -435,12 +485,14 @@ export const TimelinePage: React.FC = () => {
         try {
           const [metadata, compressed] = await Promise.all([getPhotoMetadata(file), compressImage(file, 1.3, 1280)]);
           const base64 = await fileToBase64(compressed);
+          const blur = await createBlurPlaceholder(base64);
           return {
             ok: true as const,
             payload: {
               title: stripExtension(file.name) || `\u56de\u5fc6 ${index + 1}`,
               date: toDateInputValue(metadata.date) || new Date().toISOString().slice(0, 10),
               image: base64,
+              imageBlur: blur,
             },
           };
         } catch (error: any) {
@@ -455,7 +507,7 @@ export const TimelinePage: React.FC = () => {
       });
 
       const prepared = preparedResults
-        .filter((item): item is { ok: true; payload: { title: string; date: string; image: string } } => item.ok)
+        .filter((item): item is { ok: true; payload: { title: string; date: string; image: string; imageBlur: string } } => item.ok)
         .map((item) => item.payload);
       const failedPrepared = preparedResults.filter((item) => !item.ok);
 
@@ -514,10 +566,10 @@ export const TimelinePage: React.FC = () => {
       recentSubmitRef.current = { signature: submitSignature, at: nowMs };
 
       if (editingMemory) {
-        await updateMemory(editingMemory, { title: normalizedTitle, date: normalizedDate, image: imageUrl });
+        await updateMemory(editingMemory, { title: normalizedTitle, date: normalizedDate, image: imageUrl, imageBlur });
         showToast('\u5df2\u66f4\u65b0\u56de\u5fc6', 'success');
       } else {
-        await addMemory({ title: normalizedTitle, date: normalizedDate, image: imageUrl });
+        await addMemory({ title: normalizedTitle, date: normalizedDate, image: imageUrl, imageBlur });
         showToast('\u5df2\u6dfb\u52a0\u56de\u5fc6', 'success');
       }
 
@@ -751,11 +803,11 @@ export const TimelinePage: React.FC = () => {
               >
                 <div className="scrapbook-pin" />
                 <button className="w-full block overflow-hidden rounded-[4px]" onClick={() => setSelectedImage(memory.image)}>
-                  <img
+                  <MemoryPhoto
                     src={memory.image}
+                    blur={memory.imageBlur}
                     alt={memory.title}
-                    className="w-full h-auto object-contain rounded-[4px] border border-stone-200/70 bg-[var(--eye-bg-secondary)] transition-transform duration-500 group-hover:scale-[1.02]"
-                    loading="lazy"
+                    className="rounded-[4px] border border-stone-200/70 bg-[var(--eye-bg-secondary)] transition-transform duration-500 group-hover:scale-[1.02]"
                   />
                 </button>
 
@@ -866,11 +918,11 @@ export const TimelinePage: React.FC = () => {
 
                           <div className={`story-card group ${entry.memory.rotation || ''} hover:rotate-0`}>
                             <button className="story-photo-wrap" onClick={() => setSelectedImage(entry.memory.image)}>
-                              <img
+                              <MemoryPhoto
                                 src={entry.memory.image}
+                                blur={entry.memory.imageBlur}
                                 alt={entry.memory.title}
                                 className="story-photo transition-transform duration-500 group-hover:scale-[1.015]"
-                                loading="lazy"
                               />
                             </button>
 

@@ -1543,11 +1543,15 @@ button:active, [role="button"]:active {
   padding: 0 2px;
 }
 
-@media (max-width: 420px) {
+@media (max-width: 340px) {
+  /* 瀑布流只在极窄屏（≤340px，老 SE 那一档）才退化成单列。
+     390/360 的主流手机必须保持两列——单列叫列表，不叫回忆墙。 */
   .memory-masonry {
     column-count: 1;
   }
+}
 
+@media (max-width: 420px) {
   .story-timeline {
     --story-year-col-width: 66px;
     --story-marker-top: 10px;
