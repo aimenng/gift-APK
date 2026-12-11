@@ -95,11 +95,6 @@ export const TimerDisplay: React.FC<TimerDisplayProps> = ({
           style={{ backgroundColor: cardBg, borderColor }}
         />
 
-        <div
-          className={`focus-timer-orbit ${isActive ? 'focus-timer-orbit-active' : ''}`}
-          style={{ borderColor: `${colorTheme.primary}66` }}
-        />
-
         <svg className="relative w-full h-full -rotate-90 p-4" viewBox="0 0 100 100">
           <defs>
             <linearGradient id={arcGradientId} gradientUnits="userSpaceOnUse" x1="6" y1="6" x2="94" y2="94">
@@ -111,6 +106,8 @@ export const TimerDisplay: React.FC<TimerDisplayProps> = ({
 
           <g className="focus-timer-ticks">{ticks}</g>
 
+          {/* Track: the full circle the arc will eventually fill. Kept thin and
+              faint so the only thing that reads as "moving" is real progress. */}
           <circle
             style={{ color: borderColor }}
             cx="50"
@@ -118,7 +115,8 @@ export const TimerDisplay: React.FC<TimerDisplayProps> = ({
             fill="none"
             r={RING_R}
             stroke="currentColor"
-            strokeWidth="3"
+            strokeWidth="2"
+            opacity="0.55"
           />
           <circle
             className={`focus-timer-arc ${isActive ? 'focus-timer-arc-active' : 'focus-timer-arc-idle'} ${
@@ -132,7 +130,7 @@ export const TimerDisplay: React.FC<TimerDisplayProps> = ({
             strokeDasharray={RING_C}
             strokeDashoffset={RING_C - progress}
             strokeLinecap="round"
-            strokeWidth="3"
+            strokeWidth="4.5"
           />
           {/* The arc path starts at 3 o'clock in SVG space, so the head dot is anchored
               there too — anchoring it at 12 o'clock would leave it 90° behind the arc. */}

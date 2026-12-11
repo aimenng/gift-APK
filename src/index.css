@@ -2385,19 +2385,6 @@ button:active, [role="button"]:active {
   }
 }
 
-.focus-timer-orbit {
-  position: absolute;
-  inset: 6px;
-  border: 1px dashed transparent;
-  border-radius: 9999px;
-  opacity: 0.45;
-}
-
-.focus-timer-orbit-active {
-  animation: focus-orbit-rotate 10s linear infinite;
-  opacity: 0.8;
-}
-
 .focus-timer-progress-active {
   transition: stroke-dashoffset 0.92s linear;
 }
@@ -2502,15 +2489,6 @@ button:active, [role="button"]:active {
   }
   50% {
     transform: translate3d(16px, -12px, 0);
-  }
-}
-
-@keyframes focus-orbit-rotate {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
   }
 }
 
@@ -2751,7 +2729,6 @@ a:active, button:active, [role="button"]:active {
 
 @media (prefers-reduced-motion: reduce) {
   .focus-scene-glow,
-  .focus-timer-orbit-active,
   .focus-timer-anchor-active,
   .focus-time-live,
   .focus-digital-live,
