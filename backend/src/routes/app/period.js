@@ -18,7 +18,6 @@ import { supabase } from '../../supabaseClient.js';
 import {
   addHoursIso,
   addNotification,
-  assertDateString,
   assertInviteCode,
   buildHttpError,
   ensureUserSettings,
@@ -48,10 +47,8 @@ router.get(
     const user = await getUserById(req.userId);
     if (!user) throw buildHttpError(404, '用户不存在');
 
-    const start = String(req.query?.start || '').trim();
-    const end = String(req.query?.end || '').trim();
-    if (start) assertDateString(start, 'start');
-    if (end) assertDateString(end, 'end');
+    const start = parseOptionalStrictDate(req.query?.start, 'start');
+    const end = parseOptionalStrictDate(req.query?.end, 'end');
 
     const sharedUserIds = buildSharedUserIds(user);
 
@@ -92,8 +89,10 @@ router.patch(
     const user = await getUserById(req.userId);
     if (!user) throw buildHttpError(404, '用户不存在');
 
-    const entryDate = String(req.params?.date || '').trim();
-    assertDateString(entryDate, 'date');
+    const entryDate = parseStrictDateOnlyString(req.params?.date);
+    if (!entryDate) {
+      throw buildHttpError(400, 'date 必须是 YYYY-MM-DD 格式的真实日期');
+    }
 
     const isPeriod = req.body?.isPeriod === true;
     const moodRaw = typeof req.body?.mood === 'string' ? req.body.mood.trim() : '';

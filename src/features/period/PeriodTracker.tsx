@@ -41,12 +41,12 @@ interface DayRecord {
 
 type DayMap = Record<string, DayRecord>;
 
-const DAYS = ['\u65e5', '\u4e00', '\u4e8c', '\u4e09', '\u56db', '\u4e94', '\u516d'];
-const MOOD_HAPPY = '\u5f00\u5fc3';
-const MOOD_HAPPY_LIFE = '\u5e78\u798f';
-const MOOD_CALM = '\u5e73\u9759';
-const MOOD_SAD = '\u96be\u8fc7';
-const MOOD_ANXIOUS = '\u7126\u8651';
+const DAYS = ['日', '一', '二', '三', '四', '五', '六'];
+const MOOD_HAPPY = '开心';
+const MOOD_HAPPY_LIFE = '幸福';
+const MOOD_CALM = '平静';
+const MOOD_SAD = '难过';
+const MOOD_ANXIOUS = '焦虑';
 
 const CANONICAL_MOOD_LABELS = new Set([
   MOOD_HAPPY,
@@ -56,41 +56,46 @@ const CANONICAL_MOOD_LABELS = new Set([
   MOOD_ANXIOUS,
 ]);
 
+/**
+ * 按钮本身统一走主色（DESIGN.md §2.3：功能图标一律 --sage-500），
+ * 选中态用 sage-100/300/700；日历上的小圆点仍然按情绪区分颜色，
+ * 因为那是数据标记而不是功能图标。
+ */
 const MOODS = [
   {
     icon: Smile,
     label: MOOD_HAPPY,
-    color: 'text-yellow-500 bg-yellow-50',
-    activeColor: 'bg-yellow-100 ring-2 ring-yellow-400',
-    dotColor: 'bg-yellow-400',
+    color: 'bg-[var(--paper-2)] border-[var(--hairline)] text-[var(--ink-2)]',
+    activeColor: 'bg-[var(--sage-100)] border-[var(--sage-300)] text-[var(--sage-700)]',
+    dotColor: 'bg-[var(--amber)]',
   },
   {
     icon: Heart,
     label: MOOD_HAPPY_LIFE,
-    color: 'text-pink-500 bg-pink-50',
-    activeColor: 'bg-pink-100 ring-2 ring-pink-400',
-    dotColor: 'bg-pink-500',
+    color: 'bg-[var(--paper-2)] border-[var(--hairline)] text-[var(--ink-2)]',
+    activeColor: 'bg-[var(--sage-100)] border-[var(--sage-300)] text-[var(--sage-700)]',
+    dotColor: 'bg-[var(--rose)]',
   },
   {
     icon: Meh,
     label: MOOD_CALM,
-    color: 'text-blue-400 bg-blue-50',
-    activeColor: 'bg-blue-100 ring-2 ring-blue-400',
-    dotColor: 'bg-blue-400',
+    color: 'bg-[var(--paper-2)] border-[var(--hairline)] text-[var(--ink-2)]',
+    activeColor: 'bg-[var(--sage-100)] border-[var(--sage-300)] text-[var(--sage-700)]',
+    dotColor: 'bg-[var(--sage-500)]',
   },
   {
     icon: Frown,
     label: MOOD_SAD,
-    color: 'text-gray-500 bg-gray-100',
-    activeColor: 'bg-gray-200 ring-2 ring-gray-400',
-    dotColor: 'bg-gray-500',
+    color: 'bg-[var(--paper-2)] border-[var(--hairline)] text-[var(--ink-2)]',
+    activeColor: 'bg-[var(--sage-100)] border-[var(--sage-300)] text-[var(--sage-700)]',
+    dotColor: 'bg-[var(--ink-2)]',
   },
   {
     icon: Zap,
     label: MOOD_ANXIOUS,
-    color: 'text-purple-500 bg-purple-50',
-    activeColor: 'bg-purple-100 ring-2 ring-purple-400',
-    dotColor: 'bg-purple-500',
+    color: 'bg-[var(--paper-2)] border-[var(--hairline)] text-[var(--ink-2)]',
+    activeColor: 'bg-[var(--sage-100)] border-[var(--sage-300)] text-[var(--sage-700)]',
+    dotColor: 'bg-[var(--ink-3)]',
   },
 ];
 
@@ -235,7 +240,7 @@ export const PeriodTracker: React.FC<PeriodTrackerProps> = ({ isOpen, onClose })
         setOwnData({});
         setPartnerData({});
         setPartnerMoods({});
-        setError('\u8bf7\u5148\u767b\u5f55\u540e\u4f7f\u7528\u7ecf\u671f\u4e0e\u60c5\u7eea\u540c\u6b65');
+        setError('请先登录后使用经期与情绪同步');
         return;
       }
 
@@ -282,7 +287,7 @@ export const PeriodTracker: React.FC<PeriodTrackerProps> = ({ isOpen, onClose })
       } catch (loadError: any) {
         console.error('Failed to load period tracker from cloud:', loadError);
         if (!cachedEntries) {
-          setError(loadError?.message || '\u52a0\u8f7d\u540c\u6b65\u6570\u636e\u5931\u8d25');
+          setError(loadError?.message || '加载同步数据失败');
           setOwnData({});
           setPartnerData({});
         }
@@ -340,7 +345,7 @@ export const PeriodTracker: React.FC<PeriodTrackerProps> = ({ isOpen, onClose })
         else delete rollback[dateKey];
         return rollback;
       });
-      setError(saveError?.message || '\u4fdd\u5b58\u5931\u8d25\uff0c\u8bf7\u7a0d\u540e\u91cd\u8bd5');
+      setError(saveError?.message || '保存失败，请稍后重试');
     } finally {
       inFlightSavesRef.current -= 1;
       if (inFlightSavesRef.current <= 0) {
@@ -352,7 +357,7 @@ export const PeriodTracker: React.FC<PeriodTrackerProps> = ({ isOpen, onClose })
 
   const updateOwnRecord = (date: Date, updater: (prev: DayRecord) => DayRecord) => {
     if (!hasCloudAccount) {
-      setError('\u8bf7\u5148\u767b\u5f55\u540e\u518d\u8bb0\u5f55\u7ecf\u671f\u4e0e\u60c5\u7eea');
+      setError('请先登录后再记录经期与情绪');
       return;
     }
     if (isFutureDate(date)) return;
@@ -425,7 +430,7 @@ export const PeriodTracker: React.FC<PeriodTrackerProps> = ({ isOpen, onClose })
       const partnerMoodColor = partnerDay?.mood
         ? moodColorMap[partnerDay.mood]
         : partnerMood?.mood === CARE_MOOD_KEY
-          ? 'bg-rose-400'
+          ? 'bg-[var(--rose)]'
           : partnerMoodLabelFromDaily
             ? moodColorMap[partnerMoodLabelFromDaily] || null
             : null;
@@ -435,38 +440,48 @@ export const PeriodTracker: React.FC<PeriodTrackerProps> = ({ isOpen, onClose })
         <div
           key={day}
           onClick={() => setSelectedDate(date)}
-          className="h-11 flex flex-col items-center justify-center cursor-pointer relative"
+          className="relative flex h-11 cursor-pointer flex-col items-center justify-center"
         >
           <div
             className={`
-              w-9 h-9 flex items-center justify-center rounded-full text-sm font-medium transition-all relative
-              ${isSelected ? 'ring-2 ring-primary ring-offset-1 z-10' : ''}
-              ${isToday && !isSelected ? 'bg-black/5 text-black font-bold' : ''}
-              ${ownDay?.isPeriod ? 'bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-300' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/10'}
-              ${isSelected && ownDay?.isPeriod ? 'bg-rose-200 ring-rose-400' : ''}
+              relative flex size-9 items-center justify-center rounded-full text-sm font-medium transition-all
+              ${isSelected ? 'z-10 ring-2 ring-[var(--sage-500)] ring-offset-1 ring-offset-[var(--paper)]' : ''}
+              ${isToday && !isSelected ? 'bg-[var(--paper-3)] font-semibold text-[var(--ink)]' : ''}
+              ${ownDay?.isPeriod ? 'bg-[var(--rose-soft)] text-[var(--rose)]' : 'text-[var(--ink)] hover:bg-[var(--paper-3)]'}
+              ${isSelected && ownDay?.isPeriod ? 'ring-[var(--rose)]' : ''}
             `}
           >
             {day}
             <div className="absolute bottom-0.5 right-0.5 flex gap-0.5">
               {ownMoodColor && (
-                <div className={`w-1.5 h-1.5 rounded-full ${ownMoodColor} ring-1 ring-white dark:ring-[#1C1C1E]`} />
+                <div className={`size-1.5 rounded-full ${ownMoodColor} ring-1 ring-[var(--paper)]`} />
               )}
               {partnerMoodColor && (
                 <div
-                  className={`w-1.5 h-1.5 rounded-full ${partnerMoodColor} ring-1 ring-white dark:ring-[#1C1C1E] opacity-60`}
+                  className={`size-1.5 rounded-full ${partnerMoodColor} ring-1 ring-[var(--paper)] opacity-60`}
                 />
               )}
             </div>
-            {partnerDay?.isPeriod && (
-              <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-sky-500 border border-white dark:border-[#1C1C1E]" />
-            )}
-            {partnerNeedsCare && (
-              // 对方开了模糊模式：只知道 TA 这天需要照顾，看不到具体是经期还是情绪
-              <span
-                className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-400/90 border border-white dark:border-[#1C1C1E] animate-pulse"
-                aria-label="对方今天需要照顾"
-                title="对方今天需要照顾"
-              />
+            {/*
+              对方的两类标记放同一个 flex 容器里并排，而不是各自 absolute 叠在同一角。
+              之前两个 span 都是 `absolute -right-1 -top-1 size-3`，同一天既在经期又
+              needsCare 时完全重合，脉冲点会把经期点整个盖住——「TA 这天在经期」这条
+              信息就丢了。只有一个标记时容器宽度等于那一个点，位置与原来逐像素一致。
+            */}
+            {(partnerDay?.isPeriod || partnerNeedsCare) && (
+              <div className="absolute -right-1 -top-1 flex items-center gap-0.5">
+                {partnerDay?.isPeriod && (
+                  <span className="size-3 rounded-full border border-[var(--paper)] bg-[var(--sage-500)]" />
+                )}
+                {partnerNeedsCare && (
+                  // 对方开了模糊模式：只知道 TA 这天需要照顾，看不到具体是经期还是情绪
+                  <span
+                    className="size-3 animate-pulse rounded-full border border-[var(--paper)] bg-[var(--rose)]"
+                    aria-label="对方今天需要照顾"
+                    title="对方今天需要照顾"
+                  />
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -479,164 +494,181 @@ export const PeriodTracker: React.FC<PeriodTrackerProps> = ({ isOpen, onClose })
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-50">
+      <div className="v2-modal-backdrop" />
       <div
-        className="w-[90%] max-w-sm bg-white dark:bg-[#1C1C1E] rounded-3xl p-6 shadow-2xl transform transition-all animate-scale-up border border-gray-100 dark:border-gray-800"
+        className="v2-modal v2-page"
+        role="dialog"
+        aria-modal="true"
+        aria-label="身体与情绪"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between mb-4">
+        <div className="v2-modal-handle" />
+
+        <div className="v2-modal-header">
           <div>
-            <h3 className="text-lg font-bold text-gray-900 dark:text-white">{'\u8eab\u4f53\u4e0e\u60c5\u7eea'}</h3>
-            <p className="text-xs text-gray-500">
-              {selectedDate.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' })} {'\u00b7'} {'\u53cc\u65b9\u540c\u6b65'}
+            <h3 className="v2-title">身体与情绪</h3>
+            <p className="v2-caption">
+              {selectedDate.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' })} {'·'} {'双方同步'}
             </p>
           </div>
-          <button
-            onClick={onClose}
-            className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
-          >
-            <X className="w-5 h-5 text-gray-500" />
+          <button type="button" onClick={onClose} className="v2-icon-btn" aria-label="关闭">
+            <X className="size-5" strokeWidth={1.75} />
           </button>
         </div>
 
-        <div className="flex items-center justify-between mb-2 px-2">
-          <button onClick={() => changeMonth(-1)} className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-lg text-gray-500">
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-          <span className="font-bold text-gray-800 dark:text-gray-200">
-            {currentMonth.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long' })}
-          </span>
-          <button onClick={() => changeMonth(1)} className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-lg text-gray-500">
-            <ChevronRight className="w-5 h-5" />
-          </button>
-        </div>
-
-        {error && (
-          <div className="mb-3 rounded-xl border border-red-200 bg-red-50 text-red-500 px-3 py-2 text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
+        <div className="v2-modal-body">
+          <div className="mb-2 flex items-center justify-between px-2">
+            <button
+              type="button"
+              onClick={() => changeMonth(-1)}
+              className="v2-icon-btn"
+              aria-label="上个月"
+            >
+              <ChevronLeft className="size-5" strokeWidth={1.75} />
+            </button>
+            <span className="v2-subtitle">
+              {currentMonth.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long' })}
+            </span>
+            <button
+              type="button"
+              onClick={() => changeMonth(1)}
+              className="v2-icon-btn"
+              aria-label="下个月"
+            >
+              <ChevronRight className="size-5" strokeWidth={1.75} />
+            </button>
           </div>
-        )}
 
-        <div className="grid grid-cols-7 gap-1 mb-4 text-center">
-          {DAYS.map((day) => (
-            <div key={day} className="text-xs font-medium text-gray-400 mb-2">
-              {day}
-            </div>
-          ))}
-          {renderCalendar()}
-        </div>
+          {error && (
+            <p role="alert" className="v2-field-error mb-3 flex items-center gap-2">
+              <AlertCircle className="size-4 shrink-0" strokeWidth={1.75} />
+              <span>{error}</span>
+            </p>
+          )}
 
-        <div className="space-y-3">
-          {loading ? (
-            <div className="rounded-2xl border border-gray-100 dark:border-white/10 bg-gray-50 dark:bg-white/5 p-4 text-sm text-gray-500 text-center">
-              {'\u6b63\u5728\u52a0\u8f7d\u540c\u6b65\u6570\u636e...'}
-            </div>
-          ) : (
-            <>
-              {isFutureDate(selectedDate) ? (
-                <div className="flex flex-col items-center justify-center py-6 text-gray-400 bg-gray-50 dark:bg-white/5 rounded-2xl border border-gray-100 dark:border-white/5">
-                  <Lock className="w-6 h-6 mb-2 opacity-50" />
-                  <p className="text-xs font-medium">{'\u672a\u6765\u65e5\u671f\u4e0d\u53ef\u8bb0\u5f55'}</p>
-                </div>
-              ) : (
-                <>
-                  {canMarkPeriod ? (
-                    <div
-                      onClick={togglePeriod}
-                      className={`
-                        flex items-center justify-between p-3 rounded-2xl cursor-pointer transition-all border
-                        ${ownSelected.isPeriod ? 'bg-rose-50 border-rose-200 dark:bg-rose-900/20 dark:border-rose-800' : 'bg-gray-50 border-gray-100 hover:bg-gray-100 dark:bg-white/5 dark:border-white/10'}
-                      `}
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className={`p-2 rounded-full ${ownSelected.isPeriod ? 'bg-rose-500 text-white' : 'bg-gray-200 text-gray-500'}`}>
-                          <Droplet className="w-4 h-4 fill-current" />
-                        </div>
-                        <div>
-                          <p className={`text-sm font-bold ${ownSelected.isPeriod ? 'text-gray-900 dark:text-white' : 'text-gray-600 dark:text-gray-400'}`}>
-                            {ownSelected.isPeriod ? '\u6211\uff1a\u7ecf\u671f\u4e2d' : '\u6211\uff1a\u672a\u8bb0\u5f55\u7ecf\u671f'}
-                          </p>
-                          <p className="text-xs text-sage">{'\u70b9\u51fb\u5207\u6362\u72b6\u6001'}</p>
-                        </div>
-                      </div>
-                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${ownSelected.isPeriod ? 'border-rose-500' : 'border-gray-300'}`}>
-                        {ownSelected.isPeriod && <div className="w-3 h-3 rounded-full bg-rose-500" />}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="rounded-2xl border border-gray-100 dark:border-white/10 bg-gray-50 dark:bg-white/5 px-3 py-2 text-xs text-gray-500">
-                      {'\u7537\u751f\u8d26\u53f7\u4e0d\u8bb0\u5f55\u7ecf\u671f\uff0c\u53ef\u8bb0\u5f55\u60c5\u7eea\u5e76\u67e5\u770b\u4f34\u4fa3\u7ecf\u671f/\u60c5\u7eea\u3002'}
-                    </div>
-                  )}
+          <div className="mb-4 grid grid-cols-7 gap-1 text-center">
+            {DAYS.map((day) => (
+              <div key={day} className="v2-micro mb-2">
+                {day}
+              </div>
+            ))}
+            {renderCalendar()}
+          </div>
 
-                  <div className="pt-1">
-                    <p className="text-xs font-medium text-gray-500 mb-3 px-1">{'\u6211\u7684\u5fc3\u60c5'}</p>
-                    <div className="flex justify-between items-center px-1">
-                      {MOODS.map((mood) => (
-                        <button
-                          key={mood.label}
-                          onClick={() => setMood(mood.label)}
-                          className={`flex flex-col items-center gap-1 transition-all ${
-                            ownSelected.mood === mood.label ? 'scale-110' : 'scale-100 opacity-70 hover:opacity-100'
-                          }`}
-                        >
-                          <div
-                            className={`
-                              w-12 h-12 rounded-full flex items-center justify-center shadow-sm border border-black/5 transition-all
-                              ${ownSelected.mood === mood.label ? mood.activeColor : mood.color}
-                            `}
-                          >
-                            <mood.icon className="w-5 h-5" />
-                          </div>
-                          <span className={`text-[10px] ${ownSelected.mood === mood.label ? 'text-primary font-bold' : 'text-gray-500'}`}>
-                            {mood.label}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </>
-              )}
-
-              <div className="rounded-2xl border border-sky-100 dark:border-sky-900/40 bg-sky-50/70 dark:bg-sky-900/10 p-3">
-                <p className="text-xs text-sky-700 dark:text-sky-300 font-semibold mb-1">
-                  {'\u5bf9\u65b9\u5f53\u65e5\u8bb0\u5f55'}{partner?.name ? ` \u00b7 ${partner.name}` : ''}
-                </p>
-                {partnerSelected || partnerMoodSelected ? (
-                  <div className="space-y-0.5">
-                    <p className="text-xs text-sky-800 dark:text-sky-200">
-                      {'经期：'}
-                      {partnerSelected?.fuzzy
-                        ? '未透露（对方开启了模糊模式）'
-                        : partnerSelected
-                          ? partnerSelected.isPeriod
-                            ? '是'
-                            : '否'
-                          : '未记录'}
-                    </p>
-                    <p className="text-xs text-sky-800 dark:text-sky-200">
-                      {'心情：'}
-                      {partnerMoodSelected
-                        ? partnerMoodSelected.mood === CARE_MOOD_KEY
-                          ? '需要照顾（对方开启了模糊模式，只告诉你 TA 需要照顾）'
-                          : `${dailyMoodLabel(partnerMoodSelected.mood) || '未记录'}${partnerMoodSelected.fuzzy ? '（对方开启了模糊模式）' : ''}`
-                        : partnerSelected?.fuzzy
-                          ? '未透露'
-                          : partnerSelected?.mood || '未记录'}
-                    </p>
+          <div className="space-y-3">
+            {loading ? (
+              <div className="v2-card p-4 text-center">
+                <p className="v2-caption">正在加载同步数据...</p>
+              </div>
+            ) : (
+              <>
+                {isFutureDate(selectedDate) ? (
+                  <div className="v2-empty">
+                    <Lock className="size-6 text-[var(--ink-3)]" strokeWidth={1.75} />
+                    <p className="v2-empty-body">未来日期不可记录</p>
                   </div>
                 ) : (
-                  <p className="text-xs text-sky-700/80 dark:text-sky-300/80">{'对方当天还未记录'}</p>
-                )}
-              </div>
-            </>
-          )}
-        </div>
+                  <>
+                    {canMarkPeriod ? (
+                      <div className="v2-list">
+                        <button
+                          type="button"
+                          onClick={togglePeriod}
+                          className="v2-row v2-row-interactive"
+                        >
+                          <span
+                            className={`flex size-10 shrink-0 items-center justify-center rounded-full ${ownSelected.isPeriod ? 'bg-[var(--rose)] text-white' : 'bg-[var(--paper-3)] text-[var(--ink-3)]'}`}
+                          >
+                            <Droplet className="size-4 fill-current" strokeWidth={1.75} />
+                          </span>
+                          <span className="v2-row-label flex flex-col">
+                            <span className="v2-subtitle">
+                              {ownSelected.isPeriod ? '我：经期中' : '我：未记录经期'}
+                            </span>
+                            <span className="v2-caption">点击切换状态</span>
+                          </span>
+                          <span
+                            className={`flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${ownSelected.isPeriod ? 'border-[var(--rose)]' : 'border-[var(--hairline)]'}`}
+                          >
+                            {ownSelected.isPeriod && <span className="size-3 rounded-full bg-[var(--rose)]" />}
+                          </span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="rounded-[var(--r-sm)] bg-[var(--paper-2)] px-3 py-2">
+                        <p className="v2-caption">男生账号不记录经期，可记录情绪并查看伴侣经期/情绪。</p>
+                      </div>
+                    )}
 
-        {saving && <p className="mt-3 text-[11px] text-sage text-right">{'\u6b63\u5728\u540c\u6b65...'}</p>}
+                    <div className="pt-1">
+                      <p className="v2-micro mb-3 px-1">我的心情</p>
+                      <div className="flex items-center justify-between px-1">
+                        {MOODS.map((mood) => (
+                          <button
+                            key={mood.label}
+                            type="button"
+                            onClick={() => setMood(mood.label)}
+                            className="flex flex-col items-center gap-1"
+                          >
+                            <div
+                              className={`
+                                flex size-12 items-center justify-center rounded-full border shadow-sm transition-colors
+                                ${ownSelected.mood === mood.label ? mood.activeColor : mood.color}
+                              `}
+                            >
+                              <mood.icon className="size-5" strokeWidth={1.75} />
+                            </div>
+                            <span
+                              className={`text-[11px] leading-[1.4] ${ownSelected.mood === mood.label ? 'font-semibold text-[var(--ink)]' : 'text-[var(--ink-3)]'}`}
+                            >
+                              {mood.label}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                <section className="v2-card p-4">
+                  <p className="v2-micro mb-1">
+                    对方当日记录{partner?.name ? ` · ${partner.name}` : ''}
+                  </p>
+                  {partnerSelected || partnerMoodSelected ? (
+                    <div className="space-y-0.5">
+                      <p className="v2-caption">
+                        经期：
+                        {partnerSelected?.fuzzy
+                          ? '未透露（对方开启了模糊模式）'
+                          : partnerSelected
+                            ? partnerSelected.isPeriod
+                              ? '是'
+                              : '否'
+                            : '未记录'}
+                      </p>
+                      <p className="v2-caption">
+                        心情：
+                        {partnerMoodSelected
+                          ? partnerMoodSelected.mood === CARE_MOOD_KEY
+                            ? '需要照顾（对方开启了模糊模式，只告诉你 TA 需要照顾）'
+                            : `${dailyMoodLabel(partnerMoodSelected.mood) || '未记录'}${partnerMoodSelected.fuzzy ? '（对方开启了模糊模式）' : ''}`
+                          : partnerSelected?.fuzzy
+                            ? '未透露'
+                            : partnerSelected?.mood || '未记录'}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="v2-caption">对方当天还未记录</p>
+                  )}
+                </section>
+              </>
+            )}
+          </div>
+
+          {saving && <p className="v2-micro mt-3 text-right">正在同步...</p>}
+        </div>
       </div>
     </div>
   );
 };
-

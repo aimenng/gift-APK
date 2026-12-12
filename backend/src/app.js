@@ -25,6 +25,13 @@ app.use(
   })
 );
 app.use(compression());
+// Private responses (including authentication errors) must never enter a shared cache.
+// Content-addressed avatar bytes explicitly opt in to immutable caching below.
+app.use('/api', (_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.set('Pragma', 'no-cache');
+  next();
+});
 app.use(express.json({ limit: config.bodyLimit }));
 app.use((req, res, next) => {
   const startedAt = Date.now();

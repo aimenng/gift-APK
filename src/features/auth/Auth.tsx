@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { MotionConfig, motion } from 'framer-motion';
 import {
   AlertCircle,
   ArrowLeft,
@@ -16,6 +17,7 @@ import {
 import { useAuth } from '@/features/auth/AuthContext';
 import { CuteLoadingScreen } from '@/shared/ui/CuteLoadingScreen';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
+import { enter } from '@/design/motion';
 
 interface AuthPageProps {
   onBack: () => void;
@@ -343,588 +345,650 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onBack, onAuthenticated }) =
 
   if (currentUser && !switchingAccount) {
     return (
-      <div className="flex flex-col h-full w-full bg-[var(--eye-bg-primary)] px-4 pt-safe-top animate-fade-in-up overflow-y-auto hide-scrollbar">
-        <div className="flex items-center gap-4 py-4 mb-4">
-          <button
-            onClick={onBack}
-            className="p-2 rounded-full hover:bg-[var(--eye-bg-secondary)] transition-colors text-[var(--eye-text-primary)]"
-          >
-            <ArrowLeft className="w-6 h-6" />
-          </button>
-          <h1 className="text-xl font-bold text-[var(--eye-text-primary)]">账号与安全</h1>
-        </div>
-
-        <div className="flex flex-col items-center mb-8">
-          <div className="size-20 rounded-full bg-primary/10 flex items-center justify-center mb-4 text-primary">
-            <Shield className="w-10 h-10" />
-          </div>
-          <h2 className="text-xl font-bold text-[var(--eye-text-primary)]">已登录</h2>
-          <p className="text-[var(--eye-text-secondary)] mt-1">{currentUser.email}</p>
-        </div>
-
-        <div className="w-full space-y-4 pb-12">
-          <div className="bg-[var(--eye-bg-secondary)] rounded-2xl p-4 border border-[var(--eye-border)]">
-            <div className="flex justify-between items-center mb-2">
-              <span className="text-sm text-[var(--eye-text-secondary)]">我的邀请码</span>
-              <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full">唯一</span>
+      <MotionConfig reducedMotion="user">
+        <motion.div
+          variants={enter}
+          initial="hidden"
+          animate="visible"
+          className="v2-page flex h-full w-full flex-col overflow-y-auto hide-scrollbar"
+        >
+          <header className="v2-page-header">
+            <div className="flex items-center gap-3">
+              <button onClick={onBack} className="v2-icon-btn">
+                <ArrowLeft className="size-5" strokeWidth={1.75} aria-hidden />
+              </button>
+              <h1 className="v2-title">账号与安全</h1>
             </div>
-            <p className="text-lg font-mono font-bold tracking-widest text-[var(--eye-text-primary)]">
-              {currentUser.invitationCode || '生成中'}
-            </p>
-          </div>
+          </header>
 
-          <div className="bg-[var(--eye-bg-secondary)] rounded-2xl p-4 border border-[var(--eye-border)]">
-            <div className="flex justify-between items-center mb-2">
-              <span className="text-sm text-[var(--eye-text-secondary)]">已绑定的邀请码</span>
-              <span
-                className={`text-xs px-2 py-0.5 rounded-full ${
-                  currentUser.boundInvitationCode ? 'bg-green-100 text-green-600' : 'bg-gray-100 text-gray-500'
-                }`}
+          <div className="v2-page-body flex flex-1 flex-col">
+            <div className="mb-8 flex flex-col items-center">
+              <div className="mb-4 flex size-20 items-center justify-center rounded-full bg-[var(--sage-100)] text-[var(--sage-500)]">
+                <Shield className="size-10" strokeWidth={1.75} aria-hidden />
+              </div>
+              <h2 className="v2-title">已登录</h2>
+              <p className="v2-caption mt-1">{currentUser.email}</p>
+            </div>
+
+            <div className="w-full space-y-4">
+              <section className="v2-card p-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="v2-caption">我的邀请码</span>
+                  <span className="v2-badge">唯一</span>
+                </div>
+                <p className="font-mono text-lg font-semibold tracking-widest text-[var(--ink)]">
+                  {currentUser.invitationCode || '生成中'}
+                </p>
+              </section>
+
+              <section className="v2-card p-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="v2-caption">已绑定的邀请码</span>
+                  <span
+                    className={`v2-badge ${
+                      currentUser.boundInvitationCode ? '' : '!bg-[var(--paper-3)] !text-[var(--ink)]'
+                    }`}
+                  >
+                    {currentUser.boundInvitationCode ? '已绑定' : '未绑定'}
+                  </span>
+                </div>
+                <p className="font-mono text-lg font-semibold tracking-widest text-[var(--ink)]">
+                  {currentUser.boundInvitationCode || '暂无'}
+                </p>
+              </section>
+
+              <section>
+                <h3 className="v2-section-title">账号信息</h3>
+                <div className="v2-list">
+                  <div className="v2-row">
+                    <span className="v2-row-label">注册时间</span>
+                    <span className="v2-row-value">
+                      {new Date(currentUser.createdAt).toLocaleDateString()}
+                    </span>
+                  </div>
+                  <div className="v2-row">
+                    <span className="v2-row-label">登录方式</span>
+                    <span className="v2-row-value">邮箱 + 密码</span>
+                  </div>
+                </div>
+              </section>
+
+              <button onClick={onBack} className="v2-btn v2-btn-primary w-full">
+                进入应用
+              </button>
+
+              <button onClick={handleSwitchAccount} className="v2-btn v2-btn-secondary w-full">
+                <RefreshCw className="size-4" strokeWidth={1.75} aria-hidden />
+                切换账号
+              </button>
+
+              <button
+                onClick={() => setShowLogoutConfirm(true)}
+                className="v2-btn v2-btn-secondary w-full !text-[var(--danger)]"
               >
-                {currentUser.boundInvitationCode ? '已绑定' : '未绑定'}
-              </span>
-            </div>
-            <p className="text-lg font-mono font-bold tracking-widest text-[var(--eye-text-primary)]">
-              {currentUser.boundInvitationCode || '暂无'}
-            </p>
-          </div>
-
-          <div className="bg-[var(--eye-bg-secondary)] rounded-2xl p-4 border border-[var(--eye-border)]">
-            <h3 className="text-[var(--eye-text-primary)] font-medium mb-2">账号信息</h3>
-            <div className="flex justify-between items-center py-2 border-b border-[var(--eye-border)]">
-              <span className="text-sm text-[var(--eye-text-secondary)]">注册时间</span>
-              <span className="text-sm text-[var(--eye-text-primary)]">
-                {new Date(currentUser.createdAt).toLocaleDateString()}
-              </span>
-            </div>
-            <div className="flex justify-between items-center py-2">
-              <span className="text-sm text-[var(--eye-text-secondary)]">安全等级</span>
-              <span className="text-sm text-green-500 font-medium">高</span>
+                <LogOut className="size-5" strokeWidth={1.75} aria-hidden />
+                退出登录
+              </button>
             </div>
           </div>
 
-          <button
-            onClick={onBack}
-            className="w-full h-12 rounded-xl bg-primary text-white font-bold hover:bg-[#7a8a4b] transition-all flex items-center justify-center"
-          >
-            进入应用
-          </button>
-
-          <button
-            onClick={handleSwitchAccount}
-            className="w-full h-12 rounded-xl bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)] text-[var(--eye-text-primary)] font-medium hover:bg-primary/5 hover:border-primary/30 transition-all flex items-center justify-center gap-2"
-          >
-            <RefreshCw className="w-4 h-4" />
-            切换账号
-          </button>
-
-          <button
-            onClick={() => setShowLogoutConfirm(true)}
-            className="w-full h-12 rounded-xl bg-red-50 dark:bg-red-900/20 text-red-500 font-bold hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors flex items-center justify-center gap-2"
-          >
-            <LogOut className="w-5 h-5" />
-            退出登录
-          </button>
-        </div>
-
-        <ConfirmDialog
-          isOpen={showLogoutConfirm}
-          title="确定要退出登录吗？"
-          description="退出后仍可使用原邮箱重新登录并恢复云端数据。"
-          cancelText="我再看看"
-          confirmText="退出登录"
-          confirmTone="danger"
-          onCancel={() => setShowLogoutConfirm(false)}
-          onConfirm={handleLogout}
-        />
-      </div>
+          <ConfirmDialog
+            isOpen={showLogoutConfirm}
+            title="确定要退出登录吗？"
+            description="退出后仍可使用原邮箱重新登录并恢复云端数据。"
+            cancelText="我再看看"
+            confirmText="退出登录"
+            confirmTone="danger"
+            onCancel={() => setShowLogoutConfirm(false)}
+            onConfirm={handleLogout}
+          />
+        </motion.div>
+      </MotionConfig>
     );
   }
 
   if (!showForm && !switchingAccount) {
     return (
-      <div className="flex flex-col h-full w-full bg-[var(--eye-bg-primary)] px-4 pt-safe-top animate-fade-in-up overflow-y-auto hide-scrollbar">
-        <div className="flex items-center gap-4 py-4">
-          <button
-            onClick={onBack}
-            className="p-2 rounded-full hover:bg-[var(--eye-bg-secondary)] transition-colors text-[var(--eye-text-primary)]"
-          >
-            <ArrowLeft className="w-6 h-6" />
-          </button>
-        </div>
+      <MotionConfig reducedMotion="user">
+        <motion.div
+          variants={enter}
+          initial="hidden"
+          animate="visible"
+          className="v2-page flex h-full w-full flex-col overflow-y-auto hide-scrollbar"
+        >
+          <header className="v2-page-header">
+            <button onClick={onBack} className="v2-icon-btn">
+              <ArrowLeft className="size-5" strokeWidth={1.75} aria-hidden />
+            </button>
+          </header>
 
-        <div className="flex-1 flex flex-col items-center justify-center pb-20">
-          <div className="size-24 rounded-full bg-gradient-to-br from-primary/20 to-sage/10 flex items-center justify-center mb-6">
-            <Shield className="w-12 h-12 text-primary" />
+          <div className="v2-page-body flex flex-1 flex-col items-center justify-center pb-20">
+            <div className="v2-empty">
+              <div className="mb-2 flex size-24 items-center justify-center rounded-full bg-[var(--sage-100)] text-[var(--sage-500)]">
+                <Shield className="size-12" strokeWidth={1.75} aria-hidden />
+              </div>
+              <h1 className="text-[24px] font-semibold leading-tight tracking-tight text-[var(--ink)]">
+                登录保护你的回忆
+              </h1>
+              <p className="v2-caption max-w-[260px]">
+                登录后数据会保存到云端，换设备也不会丢失
+              </p>
+            </div>
+
+            <button
+              onClick={() => {
+                setActiveTab('login');
+                setShowForm(true);
+              }}
+              className="v2-btn v2-btn-primary mb-4 w-full max-w-xs"
+            >
+              <LogIn className="size-5" strokeWidth={1.75} aria-hidden />
+              立即登录
+            </button>
+
+            <button
+              onClick={() => {
+                setActiveTab('register');
+                setShowForm(true);
+                setRegisterStep('form');
+              }}
+              className="v2-btn v2-btn-secondary w-full max-w-xs"
+            >
+              <UserPlus className="size-[18px]" strokeWidth={1.75} aria-hidden />
+              注册新账号
+            </button>
           </div>
-
-          <h1 className="text-2xl font-bold text-[var(--eye-text-primary)] mb-2 text-center">登录保护你的回忆</h1>
-          <p className="text-[var(--eye-text-secondary)] text-sm text-center max-w-[260px] leading-relaxed mb-10">
-            登录后数据会保存到云端，换设备也不会丢失
-          </p>
-
-          <button
-            onClick={() => {
-              setActiveTab('login');
-              setShowForm(true);
-            }}
-            className="w-full max-w-xs h-[3.25rem] rounded-2xl bg-primary text-white font-bold text-lg shadow-lg shadow-primary/20 active:scale-[0.97] transition-all hover:bg-[#7a8a4b] flex items-center justify-center gap-2.5 mb-4"
-          >
-            <LogIn className="w-5 h-5" />
-            立即登录
-          </button>
-
-          <button
-            onClick={() => {
-              setActiveTab('register');
-              setShowForm(true);
-              setRegisterStep('form');
-            }}
-            className="w-full max-w-xs h-12 rounded-2xl bg-[var(--eye-bg-secondary)] border border-[var(--eye-border)] text-[var(--eye-text-primary)] font-medium text-base active:scale-[0.97] transition-all hover:border-primary/30 flex items-center justify-center gap-2"
-          >
-            <UserPlus className="w-[1.125rem] h-[1.125rem]" />
-            注册新账号
-          </button>
-        </div>
-      </div>
+        </motion.div>
+      </MotionConfig>
     );
   }
 
   return (
-    <div className="flex flex-col h-full w-full bg-[var(--eye-bg-primary)] px-4 pt-safe-top animate-fade-in-up overflow-y-auto hide-scrollbar">
-      <div className="flex items-center gap-4 py-4 mb-4">
-        <button
-          onClick={() => {
-            // setSwitchingAccount(false) does not change the value read on the next line,
-            // so the previous `showForm && !switchingAccount` test always fell through to
-            // onBack() and threw the user out of the page instead of back to the account
-            // screen. Branch on the current values instead.
-            if (switchingAccount || showForm) {
-              setSwitchingAccount(false);
-              setShowForm(false);
-              resetForm();
-              return;
-            }
-            onBack();
-          }}
-          className="p-2 rounded-full hover:bg-[var(--eye-bg-secondary)] transition-colors text-[var(--eye-text-primary)]"
-        >
-          <ArrowLeft className="w-6 h-6" />
-        </button>
-
-        <div className="flex-1 flex justify-center bg-[var(--eye-bg-secondary)] p-1 rounded-xl">
+    <MotionConfig reducedMotion="user">
+      <motion.div
+        variants={enter}
+        initial="hidden"
+        animate="visible"
+        className="v2-page flex h-full w-full flex-col overflow-y-auto hide-scrollbar"
+      >
+        <header className="v2-page-header">
           <button
             onClick={() => {
-              setActiveTab('login');
-              resetForm();
+              // setSwitchingAccount(false) does not change the value read on the next line,
+              // so the previous `showForm && !switchingAccount` test always fell through to
+              // onBack() and threw the user out of the page instead of back to the account
+              // screen. Branch on the current values instead.
+              if (switchingAccount || showForm) {
+                setSwitchingAccount(false);
+                setShowForm(false);
+                resetForm();
+                return;
+              }
+              onBack();
             }}
-            className={`flex-1 py-1.5 text-sm font-medium rounded-lg transition-all ${
-              activeTab === 'login'
-                ? 'bg-white dark:bg-[#344026] text-primary shadow-sm'
-                : 'text-[var(--eye-text-secondary)]'
-            }`}
+            className="v2-icon-btn"
           >
-            登录
+            <ArrowLeft className="size-5" strokeWidth={1.75} aria-hidden />
           </button>
-          <button
-            onClick={() => {
-              setActiveTab('register');
-              resetForm();
-            }}
-            className={`flex-1 py-1.5 text-sm font-medium rounded-lg transition-all ${
-              activeTab === 'register'
-                ? 'bg-white dark:bg-[#344026] text-primary shadow-sm'
-                : 'text-[var(--eye-text-secondary)]'
-            }`}
-          >
-            注册
-          </button>
-        </div>
-        <div className="w-10"></div>
-      </div>
 
-      <div className="flex-1 flex flex-col pt-4 pb-12">
-        {switchingAccount && (
-          <div className="flex items-center gap-2 p-3 mb-4 rounded-xl bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 text-sm">
-            <RefreshCw className="w-4 h-4 shrink-0" />
-            <span>已退出原账号，请登录新账号</span>
+          <div className="v2-segmented flex-1">
+            <button
+              onClick={() => {
+                setActiveTab('login');
+                resetForm();
+              }}
+              className={`v2-segmented-item ${activeTab === 'login' ? 'is-active' : ''}`}
+            >
+              登录
+            </button>
+            <button
+              onClick={() => {
+                setActiveTab('register');
+                resetForm();
+              }}
+              className={`v2-segmented-item ${activeTab === 'register' ? 'is-active' : ''}`}
+            >
+              注册
+            </button>
           </div>
-        )}
+          <div className="w-10" aria-hidden />
+        </header>
 
-        <h2 className="text-2xl font-bold text-[var(--eye-text-primary)] mb-2">
-          {activeTab === 'register' ? '创建账号' : '欢迎回来'}
-        </h2>
-        <p className="text-[var(--eye-text-secondary)] mb-8">
-          {activeTab === 'register'
-            ? registerStep === 'form'
-              ? '先发送验证码到你的邮箱，验证后完成注册'
-              : `验证码已发送到 ${email}`
-            : resetStep === 'request'
-              ? '输入注册邮箱，我们会发送重置验证码'
-              : resetStep === 'verify'
-                ? `验证码已发送到 ${email}，请设置新密码`
-                : '登录以恢复你的云端数据和绑定信息'}
-        </p>
+        <div className="v2-page-body flex flex-1 flex-col">
+          {switchingAccount && (
+            <div className="mb-4 flex items-center gap-2 rounded-[var(--r-sm)] bg-[var(--sage-50)] p-3 text-[13px] text-[var(--ink-2)]">
+              <RefreshCw
+                className="size-4 shrink-0 text-[var(--sage-500)]"
+                strokeWidth={1.75}
+                aria-hidden
+              />
+              <span>已退出原账号，请登录新账号</span>
+            </div>
+          )}
 
-        {error && (
-          <div className="flex items-center gap-2 p-3 mb-6 rounded-xl bg-red-50 dark:bg-red-900/20 text-red-500 text-sm">
-            <AlertCircle className="w-5 h-5 shrink-0" />
-            {error}
-          </div>
-        )}
+          <h2 className="v2-title mb-2">
+            {activeTab === 'register' ? '创建账号' : '欢迎回来'}
+          </h2>
+          <p className="v2-caption mb-8">
+            {activeTab === 'register'
+              ? registerStep === 'form'
+                ? '先发送验证码到你的邮箱，验证后完成注册'
+                : `验证码已发送到 ${email}`
+              : resetStep === 'request'
+                ? '输入注册邮箱，我们会发送重置验证码'
+                : resetStep === 'verify'
+                  ? `验证码已发送到 ${email}，请设置新密码`
+                  : '登录以恢复你的云端数据和绑定信息'}
+          </p>
 
-        {success && (
-          <div className="flex items-center gap-2 p-3 mb-6 rounded-xl bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400 text-sm">
-            <Check className="w-5 h-5 shrink-0" />
-            {success}
-          </div>
-        )}
+          {error && (
+            <p role="alert" className="v2-field-error mb-6 flex items-center gap-2">
+              <AlertCircle className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />
+              {error}
+            </p>
+          )}
 
-        {activeTab === 'login' ? (
-          resetStep === 'none' ? (
-            <form onSubmit={handleLogin} className="space-y-4">
+          {success && (
+            <p className="v2-caption mb-6 flex items-center gap-2 !text-[var(--success)]">
+              <Check className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />
+              {success}
+            </p>
+          )}
+
+          {activeTab === 'login' ? (
+            resetStep === 'none' ? (
+              <form onSubmit={handleLogin} className="space-y-4">
+                <div className="space-y-1">
+                  <label className="v2-caption ml-1 font-medium">邮箱地址</label>
+                  <div className="relative">
+                    <Mail
+                      className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-[var(--ink-3)]"
+                      strokeWidth={1.75}
+                      aria-hidden
+                    />
+                    <input
+                      type="email"
+                      name="email"
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="example@email.com"
+                      className="v2-input !pl-10"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="v2-caption ml-1 font-medium">密码</label>
+                  <div className="relative">
+                    <Lock
+                      className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-[var(--ink-3)]"
+                      strokeWidth={1.75}
+                      aria-hidden
+                    />
+                    <input
+                      type={showLoginPassword ? 'text' : 'password'}
+                      name="password"
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="至少 6 位"
+                      className="v2-input !pl-10 !pr-12"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowLoginPassword(!showLoginPassword)}
+                      className="absolute right-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center text-[var(--ink-3)] transition-colors hover:text-[var(--ink)]"
+                    >
+                      {showLoginPassword ? (
+                        <EyeOff className="size-5" strokeWidth={1.75} aria-hidden />
+                      ) : (
+                        <Eye className="size-5" strokeWidth={1.75} aria-hidden />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetStep('request');
+                      setError('');
+                      setSuccess('');
+                    }}
+                    className="v2-btn v2-btn-ghost !min-h-0 !px-2 !text-[var(--sage-500)]"
+                  >
+                    忘记密码？
+                  </button>
+                </div>
+
+                <div className="pt-1">
+                  <button type="submit" disabled={submitting} className="v2-btn v2-btn-primary w-full">
+                    {submitting ? '登录中...' : '立即登录'}
+                  </button>
+                </div>
+              </form>
+            ) : resetStep === 'request' ? (
+              <form onSubmit={handleRequestResetCode} className="space-y-4">
+                <div className="space-y-1">
+                  <label className="v2-caption ml-1 font-medium">邮箱地址</label>
+                  <div className="relative">
+                    <Mail
+                      className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-[var(--ink-3)]"
+                      strokeWidth={1.75}
+                      aria-hidden
+                    />
+                    <input
+                      type="email"
+                      name="email"
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="example@email.com"
+                      className="v2-input !pl-10"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-3">
+                  <button type="submit" disabled={submitting} className="v2-btn v2-btn-primary w-full">
+                    {submitting ? '发送中...' : '发送重置验证码'}
+                  </button>
+                </div>
+
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetStep('none');
+                      setError('');
+                      setSuccess('');
+                    }}
+                    className="v2-btn v2-btn-ghost !min-h-0 !px-2"
+                  >
+                    返回登录
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleResetPassword} className="space-y-4">
+                <div className="space-y-1">
+                  <label className="v2-caption ml-1 font-medium">邮箱验证码</label>
+                  <input
+                    type="text"
+                    maxLength={6}
+                    inputMode="numeric"
+                    name="resetCode"
+                    autoComplete="one-time-code"
+                    value={resetCode}
+                    onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="请输入 6 位验证码"
+                    className="v2-input text-center !font-mono tracking-[0.25em]"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="v2-caption ml-1 font-medium">新密码</label>
+                  <div className="relative">
+                    <Lock
+                      className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-[var(--ink-3)]"
+                      strokeWidth={1.75}
+                      aria-hidden
+                    />
+                    <input
+                      type={showResetNewPassword ? 'text' : 'password'}
+                      name="resetPassword"
+                      autoComplete="new-password"
+                      value={resetPassword}
+                      onChange={(e) => setResetPassword(e.target.value)}
+                      placeholder="至少 6 位"
+                      className="v2-input !pl-10 !pr-12"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowResetNewPassword(!showResetNewPassword)}
+                      className="absolute right-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center text-[var(--ink-3)] transition-colors hover:text-[var(--ink)]"
+                    >
+                      {showResetNewPassword ? (
+                        <EyeOff className="size-5" strokeWidth={1.75} aria-hidden />
+                      ) : (
+                        <Eye className="size-5" strokeWidth={1.75} aria-hidden />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="v2-caption ml-1 font-medium">确认新密码</label>
+                  <div className="relative">
+                    <Lock
+                      className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-[var(--ink-3)]"
+                      strokeWidth={1.75}
+                      aria-hidden
+                    />
+                    <input
+                      type={showResetConfirmNewPassword ? 'text' : 'password'}
+                      name="resetConfirmPassword"
+                      autoComplete="new-password"
+                      value={resetConfirmPassword}
+                      onChange={(e) => setResetConfirmPassword(e.target.value)}
+                      placeholder="再次输入新密码"
+                      className="v2-input !pl-10 !pr-12"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowResetConfirmNewPassword(!showResetConfirmNewPassword)}
+                      className="absolute right-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center text-[var(--ink-3)] transition-colors hover:text-[var(--ink)]"
+                    >
+                      {showResetConfirmNewPassword ? (
+                        <EyeOff className="size-5" strokeWidth={1.75} aria-hidden />
+                      ) : (
+                        <Eye className="size-5" strokeWidth={1.75} aria-hidden />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={handleResendResetCode}
+                    disabled={resetResendCountdown > 0 || submitting}
+                    className="v2-btn v2-btn-ghost !min-h-0 !px-2 !text-[var(--sage-500)]"
+                  >
+                    {resetResendCountdown > 0 ? `${resetResendCountdown}s 后可重发` : '重新发送验证码'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetStep('request');
+                      setResetCode('');
+                      setResetPassword('');
+                      setResetConfirmPassword('');
+                      setError('');
+                    }}
+                    className="v2-btn v2-btn-ghost !min-h-0 !px-2"
+                  >
+                    返回上一步
+                  </button>
+                </div>
+
+                <div className="pt-1">
+                  <button type="submit" disabled={submitting} className="v2-btn v2-btn-primary w-full">
+                    {submitting ? '重置中...' : '确认重置密码'}
+                  </button>
+                </div>
+              </form>
+            )
+          ) : registerStep === 'form' ? (
+            <form onSubmit={handleRequestCode} className="space-y-4">
               <div className="space-y-1">
-                <label className="text-sm font-medium text-[var(--eye-text-secondary)] ml-1">邮箱地址</label>
+                <label className="v2-caption ml-1 font-medium">邮箱地址</label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-3.5 w-5 h-5 text-[var(--eye-text-secondary)]" />
+                  <Mail
+                    className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-[var(--ink-3)]"
+                    strokeWidth={1.75}
+                    aria-hidden
+                  />
                   <input
                     type="email"
+                    name="email"
+                    autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="example@email.com"
-                    className="w-full h-12 rounded-xl bg-[var(--eye-bg-secondary)] border-2 border-transparent focus:border-primary focus:bg-white dark:focus:bg-black/20 focus:ring-0 pl-10 text-[var(--eye-text-primary)] transition-all"
+                    className="v2-input !pl-10"
                   />
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-sm font-medium text-[var(--eye-text-secondary)] ml-1">密码</label>
+                <label className="v2-caption ml-1 font-medium">密码</label>
                 <div className="relative">
-                  <Lock className="absolute left-3 top-3.5 w-5 h-5 text-[var(--eye-text-secondary)]" />
+                  <Lock
+                    className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-[var(--ink-3)]"
+                    strokeWidth={1.75}
+                    aria-hidden
+                  />
                   <input
-                    type={showLoginPassword ? 'text' : 'password'}
+                    type={showRegPassword ? 'text' : 'password'}
+                    name="password"
+                    autoComplete="new-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="至少 6 位"
-                    className="w-full h-12 rounded-xl bg-[var(--eye-bg-secondary)] border-2 border-transparent focus:border-primary focus:bg-white dark:focus:bg-black/20 focus:ring-0 pl-10 pr-10 text-[var(--eye-text-primary)] transition-all"
+                    className="v2-input !pl-10 !pr-12"
                   />
                   <button
                     type="button"
-                    onClick={() => setShowLoginPassword(!showLoginPassword)}
-                    className="absolute right-3 top-3.5 text-[var(--eye-text-secondary)] hover:text-[var(--eye-text-primary)]"
+                    onClick={() => setShowRegPassword(!showRegPassword)}
+                    className="absolute right-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center text-[var(--ink-3)] transition-colors hover:text-[var(--ink)]"
                   >
-                    {showLoginPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    {showRegPassword ? (
+                      <EyeOff className="size-5" strokeWidth={1.75} aria-hidden />
+                    ) : (
+                      <Eye className="size-5" strokeWidth={1.75} aria-hidden />
+                    )}
                   </button>
                 </div>
               </div>
 
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setResetStep('request');
-                    setError('');
-                    setSuccess('');
-                  }}
-                  className="text-sm text-primary hover:text-[#7a8a4b]"
-                >
-                  忘记密码？
-                </button>
-              </div>
-
-              <div className="pt-1">
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full h-12 rounded-xl bg-primary text-white font-bold text-lg shadow-lg active:scale-[0.98] transition-all hover:bg-[#7a8a4b] disabled:opacity-60"
-                >
-                  {submitting ? '登录中...' : '立即登录'}
-                </button>
-              </div>
-            </form>
-          ) : resetStep === 'request' ? (
-            <form onSubmit={handleRequestResetCode} className="space-y-4">
               <div className="space-y-1">
-                <label className="text-sm font-medium text-[var(--eye-text-secondary)] ml-1">邮箱地址</label>
+                <label className="v2-caption ml-1 font-medium">确认密码</label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-3.5 w-5 h-5 text-[var(--eye-text-secondary)]" />
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="example@email.com"
-                    className="w-full h-12 rounded-xl bg-[var(--eye-bg-secondary)] border-2 border-transparent focus:border-primary focus:bg-white dark:focus:bg-black/20 focus:ring-0 pl-10 text-[var(--eye-text-primary)] transition-all"
+                  <Lock
+                    className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-[var(--ink-3)]"
+                    strokeWidth={1.75}
+                    aria-hidden
                   />
+                  <input
+                    type={showRegConfirmPassword ? 'text' : 'password'}
+                    name="confirmPassword"
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="再次输入密码"
+                    className="v2-input !pl-10 !pr-12"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowRegConfirmPassword(!showRegConfirmPassword)}
+                    className="absolute right-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center text-[var(--ink-3)] transition-colors hover:text-[var(--ink)]"
+                  >
+                    {showRegConfirmPassword ? (
+                      <EyeOff className="size-5" strokeWidth={1.75} aria-hidden />
+                    ) : (
+                      <Eye className="size-5" strokeWidth={1.75} aria-hidden />
+                    )}
+                  </button>
                 </div>
               </div>
 
-              <div className="pt-3">
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full h-12 rounded-xl bg-primary text-white font-bold text-lg shadow-lg active:scale-[0.98] transition-all hover:bg-[#7a8a4b] disabled:opacity-60"
-                >
-                  {submitting ? '发送中...' : '发送重置验证码'}
-                </button>
+              <div className="space-y-1">
+                <label className="v2-caption ml-1 font-medium">性别</label>
+                <div className="v2-segmented">
+                  <button
+                    type="button"
+                    onClick={() => setGender('male')}
+                    className={`v2-segmented-item flex items-center justify-center gap-2 !min-h-12 ${
+                      gender === 'male' ? 'is-active' : ''
+                    }`}
+                  >
+                    <span>男生</span>
+                    {gender === 'male' && <Check className="size-4" strokeWidth={1.75} aria-hidden />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGender('female')}
+                    className={`v2-segmented-item flex items-center justify-center gap-2 !min-h-12 ${
+                      gender === 'female' ? 'is-active' : ''
+                    }`}
+                  >
+                    <span>女生</span>
+                    {gender === 'female' && <Check className="size-4" strokeWidth={1.75} aria-hidden />}
+                  </button>
+                </div>
+                <p className="v2-caption ml-1 pt-1">
+                  影响默认头像，以及是否开启经期记录。之后可在「编辑资料」里修改。
+                </p>
               </div>
 
-              <div className="flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setResetStep('none');
-                    setError('');
-                    setSuccess('');
-                  }}
-                  className="text-sm text-[var(--eye-text-secondary)] hover:text-[var(--eye-text-primary)]"
-                >
-                  返回登录
+              <div className="pt-4">
+                <button type="submit" disabled={submitting} className="v2-btn v2-btn-primary w-full">
+                  {submitting ? '发送中...' : '发送验证码'}
                 </button>
               </div>
             </form>
           ) : (
-            <form onSubmit={handleResetPassword} className="space-y-4">
+            <form onSubmit={handleVerifyCode} className="space-y-4">
               <div className="space-y-1">
-                <label className="text-sm font-medium text-[var(--eye-text-secondary)] ml-1">邮箱验证码</label>
+                <label className="v2-caption ml-1 font-medium">邮箱验证码</label>
                 <input
                   type="text"
                   maxLength={6}
                   inputMode="numeric"
-                  value={resetCode}
-                  onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  name="verificationCode"
+                  autoComplete="one-time-code"
+                  value={verificationCode}
+                  onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="请输入 6 位验证码"
-                  className="w-full h-12 rounded-xl bg-[var(--eye-bg-secondary)] border-2 border-transparent focus:border-primary focus:bg-white dark:focus:bg-black/20 focus:ring-0 px-4 text-[var(--eye-text-primary)] tracking-[0.25em] text-center font-mono transition-all"
+                  className="v2-input text-center !font-mono tracking-[0.25em]"
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-sm font-medium text-[var(--eye-text-secondary)] ml-1">新密码</label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-3.5 w-5 h-5 text-[var(--eye-text-secondary)]" />
-                  <input
-                    type={showResetNewPassword ? 'text' : 'password'}
-                    value={resetPassword}
-                    onChange={(e) => setResetPassword(e.target.value)}
-                    placeholder="至少 6 位"
-                    className="w-full h-12 rounded-xl bg-[var(--eye-bg-secondary)] border-2 border-transparent focus:border-primary focus:bg-white dark:focus:bg-black/20 focus:ring-0 pl-10 pr-10 text-[var(--eye-text-primary)] transition-all"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowResetNewPassword(!showResetNewPassword)}
-                    className="absolute right-3 top-3.5 text-[var(--eye-text-secondary)] hover:text-[var(--eye-text-primary)]"
-                  >
-                    {showResetNewPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-sm font-medium text-[var(--eye-text-secondary)] ml-1">确认新密码</label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-3.5 w-5 h-5 text-[var(--eye-text-secondary)]" />
-                  <input
-                    type={showResetConfirmNewPassword ? 'text' : 'password'}
-                    value={resetConfirmPassword}
-                    onChange={(e) => setResetConfirmPassword(e.target.value)}
-                    placeholder="再次输入新密码"
-                    className="w-full h-12 rounded-xl bg-[var(--eye-bg-secondary)] border-2 border-transparent focus:border-primary focus:bg-white dark:focus:bg-black/20 focus:ring-0 pl-10 pr-10 text-[var(--eye-text-primary)] transition-all"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowResetConfirmNewPassword(!showResetConfirmNewPassword)}
-                    className="absolute right-3 top-3.5 text-[var(--eye-text-secondary)] hover:text-[var(--eye-text-primary)]"
-                  >
-                    {showResetConfirmNewPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between text-sm">
+              <div className="flex items-center justify-between">
                 <button
                   type="button"
-                  onClick={handleResendResetCode}
-                  disabled={resetResendCountdown > 0 || submitting}
-                  className="text-primary disabled:text-[var(--eye-text-secondary)]"
+                  onClick={handleResendCode}
+                  disabled={resendCountdown > 0 || submitting}
+                  className="v2-btn v2-btn-ghost !min-h-0 !px-2 !text-[var(--sage-500)]"
                 >
-                  {resetResendCountdown > 0 ? `${resetResendCountdown}s 后可重发` : '重新发送验证码'}
+                  {resendCountdown > 0 ? `${resendCountdown}s 后可重发` : '重新发送验证码'}
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    setResetStep('request');
-                    setResetCode('');
-                    setResetPassword('');
-                    setResetConfirmPassword('');
+                    setRegisterStep('form');
+                    setVerificationCode('');
                     setError('');
                   }}
-                  className="text-[var(--eye-text-secondary)] hover:text-[var(--eye-text-primary)]"
+                  className="v2-btn v2-btn-ghost !min-h-0 !px-2"
                 >
                   返回上一步
                 </button>
               </div>
 
-              <div className="pt-1">
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full h-12 rounded-xl bg-primary text-white font-bold text-lg shadow-lg active:scale-[0.98] transition-all hover:bg-[#7a8a4b] disabled:opacity-60"
-                >
-                  {submitting ? '重置中...' : '确认重置密码'}
+              <div className="pt-4">
+                <button type="submit" disabled={submitting} className="v2-btn v2-btn-primary w-full">
+                  {submitting ? '验证中...' : '验证并完成注册'}
                 </button>
               </div>
             </form>
-          )
-        ) : registerStep === 'form' ? (
-          <form onSubmit={handleRequestCode} className="space-y-4">
-            <div className="space-y-1">
-              <label className="text-sm font-medium text-[var(--eye-text-secondary)] ml-1">邮箱地址</label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-3.5 w-5 h-5 text-[var(--eye-text-secondary)]" />
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="example@email.com"
-                  className="w-full h-12 rounded-xl bg-[var(--eye-bg-secondary)] border-2 border-transparent focus:border-primary focus:bg-white dark:focus:bg-black/20 focus:ring-0 pl-10 text-[var(--eye-text-primary)] transition-all"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-sm font-medium text-[var(--eye-text-secondary)] ml-1">密码</label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-3.5 w-5 h-5 text-[var(--eye-text-secondary)]" />
-                <input
-                  type={showRegPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="至少 6 位"
-                  className="w-full h-12 rounded-xl bg-[var(--eye-bg-secondary)] border-2 border-transparent focus:border-primary focus:bg-white dark:focus:bg-black/20 focus:ring-0 pl-10 pr-10 text-[var(--eye-text-primary)] transition-all"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowRegPassword(!showRegPassword)}
-                  className="absolute right-3 top-3.5 text-[var(--eye-text-secondary)] hover:text-[var(--eye-text-primary)]"
-                >
-                  {showRegPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-sm font-medium text-[var(--eye-text-secondary)] ml-1">确认密码</label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-3.5 w-5 h-5 text-[var(--eye-text-secondary)]" />
-                <input
-                  type={showRegConfirmPassword ? 'text' : 'password'}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="再次输入密码"
-                  className="w-full h-12 rounded-xl bg-[var(--eye-bg-secondary)] border-2 border-transparent focus:border-primary focus:bg-white dark:focus:bg-black/20 focus:ring-0 pl-10 pr-10 text-[var(--eye-text-primary)] transition-all"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowRegConfirmPassword(!showRegConfirmPassword)}
-                  className="absolute right-3 top-3.5 text-[var(--eye-text-secondary)] hover:text-[var(--eye-text-primary)]"
-                >
-                  {showRegConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-sm font-medium text-[var(--eye-text-secondary)] ml-1">性别</label>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setGender('male')}
-                  className={`h-12 rounded-xl border-2 flex items-center justify-center gap-2 transition-all ${
-                    gender === 'male'
-                      ? 'border-primary bg-primary/10 text-primary font-bold'
-                      : 'border-[var(--eye-border)] bg-[var(--eye-bg-secondary)] text-[var(--eye-text-secondary)] hover:bg-black/5 dark:hover:bg-white/5'
-                  }`}
-                >
-                  <span>男生</span>
-                  {gender === 'male' && <Check className="w-4 h-4" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setGender('female')}
-                  className={`h-12 rounded-xl border-2 flex items-center justify-center gap-2 transition-all ${
-                    gender === 'female'
-                      ? 'border-primary bg-primary/10 text-primary font-bold'
-                      : 'border-[var(--eye-border)] bg-[var(--eye-bg-secondary)] text-[var(--eye-text-secondary)] hover:bg-black/5 dark:hover:bg-white/5'
-                  }`}
-                >
-                  <span>女生</span>
-                  {gender === 'female' && <Check className="w-4 h-4" />}
-                </button>
-              </div>
-              <p className="text-xs text-[var(--eye-text-secondary)] ml-1 pt-1">
-                影响默认头像，以及是否开启经期记录。之后可在「编辑资料」里修改。
-              </p>
-            </div>
-
-            <div className="pt-4">
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full h-12 rounded-xl bg-primary text-white font-bold text-lg shadow-lg active:scale-[0.98] transition-all hover:bg-[#7a8a4b] disabled:opacity-60"
-              >
-                {submitting ? '发送中...' : '发送验证码'}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <form onSubmit={handleVerifyCode} className="space-y-4">
-            <div className="space-y-1">
-              <label className="text-sm font-medium text-[var(--eye-text-secondary)] ml-1">邮箱验证码</label>
-              <input
-                type="text"
-                maxLength={6}
-                inputMode="numeric"
-                value={verificationCode}
-                onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="请输入 6 位验证码"
-                className="w-full h-12 rounded-xl bg-[var(--eye-bg-secondary)] border-2 border-transparent focus:border-primary focus:bg-white dark:focus:bg-black/20 focus:ring-0 px-4 text-[var(--eye-text-primary)] tracking-[0.25em] text-center font-mono transition-all"
-              />
-            </div>
-
-            <div className="flex items-center justify-between text-sm">
-              <button
-                type="button"
-                onClick={handleResendCode}
-                disabled={resendCountdown > 0 || submitting}
-                className="text-primary disabled:text-[var(--eye-text-secondary)]"
-              >
-                {resendCountdown > 0 ? `${resendCountdown}s 后可重发` : '重新发送验证码'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setRegisterStep('form');
-                  setVerificationCode('');
-                  setError('');
-                }}
-                className="text-[var(--eye-text-secondary)] hover:text-[var(--eye-text-primary)]"
-              >
-                返回上一步
-              </button>
-            </div>
-
-            <div className="pt-4">
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full h-12 rounded-xl bg-primary text-white font-bold text-lg shadow-lg active:scale-[0.98] transition-all hover:bg-[#7a8a4b] disabled:opacity-60"
-              >
-                {submitting ? '验证中...' : '验证并完成注册'}
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
-      <CuteLoadingScreen show={showSlowLoader} text={loadingText} />
-    </div>
+          )}
+        </div>
+        <CuteLoadingScreen show={showSlowLoader} text={loadingText} />
+      </motion.div>
+    </MotionConfig>
   );
 };

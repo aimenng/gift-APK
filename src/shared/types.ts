@@ -1,6 +1,9 @@
+import type { DAILY_MOOD_VALUES } from '../../shared/contracts/mood.js';
+
 export enum View {
   LANDING = 'LANDING',
   CONNECTION = 'CONNECTION',
+  HOME = 'HOME',
   TIMELINE = 'TIMELINE',
   FOCUS = 'FOCUS',
   ANNIVERSARY = 'ANNIVERSARY',
@@ -40,6 +43,8 @@ export interface Memory {
   title: string;
   date: string;
   image: string;
+  /** ~20px 宽的模糊占位图 data URL，原图加载完之前占住版位；旧数据为空串。 */
+  imageBlur?: string;
   rotation: string;
   userId?: string;
   author?: ContentAuthor | null;
@@ -95,7 +100,7 @@ export interface Wish {
 export interface DailyMood {
   id: string;
   /** 具体情绪；对方开启模糊模式且为负面情绪时会退化成 care_needed */
-  mood: 'happy' | 'calm' | 'sad' | 'anxious' | 'angry' | 'care_needed' | string;
+  mood: (typeof DAILY_MOOD_VALUES)[number] | 'care_needed';
   note?: string | null;
   date: string; // YYYY-MM-DD
   userId?: string;
@@ -117,4 +122,28 @@ export interface ThumbkissSession {
   completedAt?: string | null;
   createdAt: string;
   expiresAt: string;
+}
+
+// ─── Time Capsule ────────────────────────────────────────────
+/**
+ * A capsule is locked until `unlockAt`. While locked the server withholds
+ * `content` and `image` entirely — they arrive as null, so a locked capsule
+ * cannot be peeked at from the network tab either.
+ */
+export interface TimeCapsule {
+  id: string;
+  coupleId: string;
+  authorId: string;
+  authorName?: string | null;
+  authorAvatar?: string | null;
+  title: string;
+  unlockAt: string; // YYYY-MM-DD, Asia/Shanghai
+  daysRemaining: number;
+  openedAt?: string | null;
+  unlocked: boolean;
+  /** null while locked. */
+  content: string | null;
+  /** null while locked, or when the capsule has no photo. */
+  image: string | null;
+  createdAt: string;
 }

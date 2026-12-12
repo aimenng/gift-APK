@@ -90,8 +90,8 @@ Vercel（香港 hkg1）
                     └── RLS 全表开启，服务端持 service_role 访问
 ```
 
-**为什么这样分**：前端只管渲染与交互，所有权限判断都在 Express 层（`buildSharedUserIds` 是"能看谁的数据"的唯一入口），
-数据库只做存储与唯一约束。这样加功能时不会出现"某个接口忘了过滤"的漏洞。
+**为什么这样分**：前端负责渲染、交互和请求校验，Express 根据认证身份计算共享范围并限制写入所有权；
+绑定生命周期使用数据库事务同时维护双方关系、请求与设置。共享范围、作者权限与数据库约束需要共同验证，分层本身不是权限正确性的证明。
 
 - 认证：邮箱验证码注册 → JWT（`JWT_SECRET` 签名，带 `token_version` 可强制失效）
 - 图片：上传前本地压到 1.3–2.2 MB、最长边 1280–1440，再进 Storage
@@ -157,14 +157,13 @@ Vercel（香港 hkg1）
 └── docs/                       # 架构、部署、验收、平台状态
 ```
 
-依赖方向是单向的：`features → shared`，跨领域不互相 import；路径别名 `@/` 指向 `src/`。
-详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+聚合 Context 保留公开 API，云读取、回忆、纪念日、关系和通知已按职责拆出 hooks；会话 Provider 仍协调领域缓存，详见 [架构说明](<docs/ARCHITECTURE.md>)。共享请求校验覆盖 [日记](<shared/contracts/diary.js>)、[愿望](<shared/contracts/wishes.js>)、[心情](<shared/contracts/mood.js>)，不代表全栈类型化。工程证据见 [重审记录](<docs/ENGINEERING-REVIEW.md>)，分阶段操作见 [发布清单](<docs/RELEASE-CHECKLIST.md>)。
 
 ---
 
 ## 本地开发
 
-需要 Node 20+（仓库在 24 上开发）。
+完整开发与验证以 Node 24 LTS 为基线，与 CI 保持一致。
 
 ```bash
 npm ci                 # 安装依赖（锁定版本）
@@ -181,7 +180,7 @@ npm run dev:full       # 需要 backend/.env 里有 Supabase 与 JWT 配置
 纯前端调试、不想连数据库时，用 mock 服务：
 
 ```bash
-npm run dev:mock       # 内存假数据服务，接口形状与真实后端一致，不连数据库
+npm run dev:mock       # 内存演示数据 + 真实 Express，不接生产数据库
 ```
 
 ### 环境变量
@@ -211,32 +210,39 @@ npm run dev:mock       # 内存假数据服务，接口形状与真实后端一�
 ## 数据库
 
 ```bash
-# 本地或 CI 起一个真 Postgres，跑全部迁移并断言结构
+# 临时 PostgreSQL 17.6，跑全部迁移并断言结构
 npm run verify:sql
 
-# 用 Supabase PAT 直接对线上项目应用未执行的迁移（不需要数据库密码）
-node scripts/apply-migrations-via-api.mjs list
-node scripts/apply-migrations-via-api.mjs apply
+# 已显式设置目标和该项目连接配置后，只读迁移计划
+npm run db:migrate -- list
 ```
 
-迁移文件名必须是 `migration_YYYYMMDD_描述.sql`，逐个文件按序执行，成功后写进 `schema_migrations`。
+迁移要求显式 `MIGRATION_TARGET`、`SUPABASE_PROJECT_REF` 与对应连接，写入还要求 `CONFIRM_PROJECT_REF` 精确匹配。预览工作流仅使用独立预览配置，不自动回退生产。
+
+迁移文件名为 `migration_YYYYMMDD_描述.sql`；每个文件与 canonical 账本在同一事务中提交，重放/并发仅执行一次，兼容旧账本的完整文件名。`list` 不建表；`bootstrap` 仅限已审计截止文件，不代替实际迁移。配置、命令与回执见 [发布清单](<docs/RELEASE-CHECKLIST.md>)。
 
 ---
 
 ## 质量门
 
+本地完整入口：`npm run verify`。原有测试全部保留，新增回归与流程变更独立记录；静态扫描通过不代表行为正确。
+
 | 命令 | 覆盖内容 |
 | --- | --- |
-| `npm run build` | 类型检查 + 生产构建（Vite） |
-| `npm run test:unit` | 分页、私密开关、链接解析、头像签名、待确认专注会话（134 条） |
-| `npm run test:integration` | 认证防枚举、情侣功能全链路、推送开/关两条路径（146 条） |
-| `npm run verify:sql` | 真 Postgres 跑迁移并校验表结构（35 条） |
-| `npm run check:secrets` | 扫描被跟踪文件里的密钥/连接串 |
-| `npm run check:text-encoding` | 拦截乱码（U+FFFD、锟斤拷） |
-| `npm run review:local` | 用仓库自带的审查规则扫本地改动 |
+| `npm run verify` | 类型、全部测试、静态守卫与生产构建；失败立即停止 |
+| `npx tsc --noEmit` / `npm run typecheck:contracts` | 前端 strict 类型 / 前后端共享契约 strict 类型 |
+| `npm run build` | Vite 生产构建；类型检查由独立步骤负责 |
+| `npm run test:unit` | 分页、隐私纯函数、链接解析、头像签名、待发送专注会话 |
+| `npm run test:integration` | 真实 Express + HTTP 数据模拟层，覆盖既有鉴权和业务行为 |
+| `npm run verify:sql` | 临时真实 PostgreSQL，执行全部迁移和原有结构/约束断言；必须输出完成标记 |
+| `npm run test:engineering` | 会话隔离；日记/愿望/心情 HTTP 契约；真实 React 视图竞态与 Provider CRUD；真实 PG 绑定和迁移并发/回滚；CLI 重放 |
+| `npm run check:api` / `npm run check:dead` / `npm run check:undefined` | 路径与方法对齐 / 启发式死码 / 后端未定义标识符 |
+| `npm run check:secrets` / `npm run check:text-encoding` | 被跟踪文件的凭据模式扫描 / 编码检查 |
+| `npm run review:local` | 仓库自带的差异审查规则；不替代行为回归 |
 
-CI（`.github/workflows/ci.yml`）在每次 push/PR 上跑前六项；`main` 已开启分支保护，
-必须 `Typecheck, build and test` 与 `Review` 两项通过才能合并。
+首次数据库验证会准备平台 PostgreSQL 运行时，之后复用本地缓存；测试数据全部临时生成。普通页面演示可用内存 mock，关系事务则在真实数据库回归里验证。
+
+[CI 工作流](<.github/workflows/ci.yml>) 保留原有检查并新增共享契约与行为回归。分支保护要求 `Typecheck, build and test` 与 `Review`；本地通过、远程 CI 通过与生产已发布是三个独立状态。
 
 **AI 审查**：`.github/workflows/ai-code-review.yml` 会在 PR 上生成一条带 `<!-- ai-review-bot -->` 标记的评论，
 再次提交时更新同一条而不是刷屏。规则层覆盖硬编码密钥、生成物入库、乱码、`debugger`、迁移命名、依赖与锁文件不一致等；
@@ -275,9 +281,8 @@ npm run check:platform   # 读 Token，检查项目、域名、环境变量、�
 ## 移动端
 
 - **PWA**：已在 `index.html` 声明 `manifest` 与图标，手机浏览器可「添加到主屏幕」，离线壳可打开
-- **Web Push**：服务端 VAPID 已配置，用户在手机上点一次「允许通知」即可收到「想你了」
-- **原生 APK**：工程与打包脚本（`npm run android:apk`）都在仓库里，**尚未构建发布** —— 构建需要 Android SDK，
-  当前环境没有，状态与后续步骤见 [docs/ANDROID_HANDOFF.md](docs/ANDROID_HANDOFF.md)
+- **Web Push**：支持该能力的浏览器中，用户主动订阅后接收「想你了」；通知权限可选，站内通知照常使用
+- 当前维护范围是网页与 PWA；仓库保留历史原生壳，暂不构建或发布
 
 ---
 

@@ -67,10 +67,10 @@ export const LoveTimer: React.FC<LoveTimerProps> = ({ startDate, size = 'normal'
 
     return (
         <div className="w-full">
-            <div className={`relative ${isSmall ? 'p-2' : 'p-4'} rounded-2xl overflow-hidden`}>
+            <div className={`relative ${isSmall ? 'p-2' : 'p-4'} rounded-[var(--r-md)] overflow-hidden`}>
                 {/* Gradient border effect */}
-                <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-primary/20 via-sage/10 to-primary/20 animate-gradient"></div>
-                <div className="absolute inset-[1px] rounded-2xl bg-white/40 dark:bg-black/40 backdrop-blur-md"></div>
+                <div className="absolute inset-0 rounded-[var(--r-md)] bg-gradient-to-br from-primary/20 via-sage/10 to-primary/20 animate-gradient"></div>
+                <div className="absolute inset-[1px] rounded-[var(--r-md)] bg-white/40 dark:bg-black/40 backdrop-blur-md"></div>
                 
                 <div className={`relative grid ${isSmall ? 'grid-cols-5 gap-1' : 'grid-cols-5 gap-2'}`}>
                     <TimeUnit value={timeLeft.years} label="年" isSmall={isSmall} />
@@ -84,28 +84,17 @@ export const LoveTimer: React.FC<LoveTimerProps> = ({ startDate, size = 'normal'
     );
 };
 
-const TimeUnit: React.FC<{ value: number; label: string; isLast?: boolean; isSmall?: boolean }> = ({ value, label, isLast, isSmall }) => {
-    const [prevValue, setPrevValue] = useState(value);
-    const [isFlipping, setIsFlipping] = useState(false);
-
-    useEffect(() => {
-        if (value !== prevValue) {
-            setIsFlipping(true);
-            const timer = setTimeout(() => {
-                setPrevValue(value);
-                setIsFlipping(false);
-            }, 300);
-            return () => clearTimeout(timer);
-        }
-    }, [value, prevValue]);
-
+const TimeUnit: React.FC<{ value: number; label: string; isSmall?: boolean }> = ({ value, label, isSmall }) => {
     return (
         <div className="flex flex-col items-center justify-center">
-            <div className={`relative ${isSmall ? 'h-9 min-w-[2.5rem] w-full' : 'h-14 min-w-[3.5rem] w-full'} flex items-center justify-center overflow-hidden rounded-xl bg-white/50 dark:bg-white/5 shadow-sm`}>
+            <div className={`relative ${isSmall ? 'h-9 min-w-[2.5rem] w-full' : 'h-14 min-w-[3.5rem] w-full'} flex items-center justify-center overflow-hidden rounded-[var(--r-sm)] bg-white/50 dark:bg-white/5 shadow-sm`}>
+                {/* `key` remounts the span on every change, which restarts the tick animation.
+                    No extra flip state: gating the class behind a timer used to cut the
+                    animation off mid-flight and snap the digit into place. */}
                 <span
                     key={value}
-                    className={`${isSmall ? 'text-xl' : 'text-3xl'} font-bold font-display tabular-nums transition-all duration-300 ${isFlipping ? 'animate-slide-up' : ''}`}
-                    style={{ color: 'var(--eye-accent-soft, #8a9a5b)' }}
+                    className={`${isSmall ? 'text-xl' : 'text-3xl'} font-bold font-display tabular-nums love-timer-tick`}
+                    style={{ color: 'var(--sage-500)' }}
                 >
                     {String(value).padStart(2, '0')}
                 </span>

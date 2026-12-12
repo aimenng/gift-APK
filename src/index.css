@@ -638,6 +638,32 @@ button:active, [role="button"]:active {
   animation: slide-up 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
 }
 
+/* LoveTimer digit tick. The old `animate-slide-up` travelled a full 100% from below,
+   so inside the `overflow-hidden` cell the digit was invisible for the first third of
+   every tick and looked like a clipped number whenever a frame landed mid-flight.
+   This one only travels 38%, so the digit stays readable the whole way. */
+@keyframes love-timer-tick {
+  0% {
+    transform: translateY(38%);
+    opacity: 0.25;
+  }
+
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.love-timer-tick {
+  animation: love-timer-tick 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .love-timer-tick {
+    animation: none !important;
+  }
+}
+
 @keyframes scale-up {
   from {
     opacity: 0;
@@ -1503,9 +1529,27 @@ button:active, [role="button"]:active {
   overflow: hidden;
 }
 
+/*
+  限高只在这里定义一次：容器（.story-photo-box）与主图（.story-photo）共用
+  --story-photo-max-h。以前容器的高度写在 JSX 的 Tailwind 任意值里，媒体查询只改
+  主图，两者一漂移，主图就比容器矮，底下露出一截模糊占位。
+*/
+.story-photo-box,
+.story-photo {
+  max-height: var(--story-photo-max-h, min(56vh, 460px));
+}
+
+/*
+  容器底色走这里，不写 Tailwind 的 bg-[var(--paper-3)]：Tailwind v3 对「任意值 +
+  CSS 变量」推断不出是 background-color 还是 background-image，结果整条声明不生效，
+  容器是透明的。
+*/
+.story-photo-box {
+  background-color: var(--paper-3, #ebe8dc);
+}
+
 .story-photo {
   width: 100%;
-  max-height: min(56vh, 460px);
   display: block;
   object-fit: contain;
   border-radius: 4px;
@@ -1517,11 +1561,15 @@ button:active, [role="button"]:active {
   padding: 0 2px;
 }
 
-@media (max-width: 420px) {
+@media (max-width: 340px) {
+  /* 瀑布流只在极窄屏（≤340px，老 SE 那一档）才退化成单列。
+     390/360 的主流手机必须保持两列——单列叫列表，不叫回忆墙。 */
   .memory-masonry {
     column-count: 1;
   }
+}
 
+@media (max-width: 420px) {
   .story-timeline {
     --story-year-col-width: 66px;
     --story-marker-top: 10px;
@@ -1565,6 +1613,7 @@ button:active, [role="button"]:active {
     width: 11px;
   }
 
+  .story-photo-box,
   .story-photo {
     max-height: min(52vh, 380px);
   }
@@ -1746,153 +1795,13 @@ button:active, [role="button"]:active {
 }
 
 /* ========== Pixel Avatar Showcase ========== */
-.pixel-avatar-stage {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* 像素形象是 64×80 的位图精灵（public/avatars/pixel/*.png），放大显示时必须保持硬边。
+   旧的轮播（.pixel-avatar-carousel / -track / -slide / -nav / -nav-btn / -meta）
+   已随两个形象弹窗重写而删除：那条路的 slide 靠 min-width:100% 撑开，会顶掉
+   内联 width:25%，把整条轨道推出视口；箭头也换成了 .v2-icon-btn。 */
+.pixel-sprite {
   image-rendering: pixelated;
-  image-rendering: -webkit-optimize-contrast;
   image-rendering: crisp-edges;
-}
-
-/* 2-frame idle cycle: slow toggle */
-.pixel-avatar-frame-a {
-  animation: pixel-avatar-frame-toggle-a 2.4s steps(1) infinite;
-}
-
-.pixel-avatar-frame-b {
-  animation: pixel-avatar-frame-toggle-b 2.4s steps(1) infinite;
-}
-
-@keyframes pixel-avatar-frame-toggle-a {
-  0%, 49.9% { opacity: 1; }
-  50%, 100% { opacity: 0; }
-}
-
-@keyframes pixel-avatar-frame-toggle-b {
-  0%, 49.9% { opacity: 0; }
-  50%, 100% { opacity: 1; }
-}
-
-/* Gentle idle bounce / breathing */
-.pixel-avatar-bounce {
-  animation: pixel-avatar-idle-bob 3s ease-in-out infinite;
-}
-
-@keyframes pixel-avatar-idle-bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-3px); }
-}
-
-/* Shadow pulse synced with bounce */
-.pixel-avatar-shadow {
-  animation: pixel-avatar-shadow-pulse 3s ease-in-out infinite;
-}
-
-@keyframes pixel-avatar-shadow-pulse {
-  0%, 100% { transform: scaleX(1); opacity: 0.1; }
-  50% { transform: scaleX(0.85); opacity: 0.06; }
-}
-
-/* Sparkle / star particles floating around character */
-.pixel-avatar-sparkle-a {
-  animation: avatar-sparkle-a 4s ease-in-out infinite;
-}
-
-.pixel-avatar-sparkle-b {
-  animation: avatar-sparkle-b 5s ease-in-out 1.2s infinite;
-}
-
-.pixel-avatar-sparkle-c {
-  animation: avatar-sparkle-c 4.5s ease-in-out 2.4s infinite;
-}
-
-@keyframes avatar-sparkle-a {
-  0%, 100% { transform: translate(12px, 30px) scale(0); opacity: 0; }
-  15% { transform: translate(12px, 28px) scale(1); opacity: 0.8; }
-  50% { transform: translate(8px, 12px) scale(0.6); opacity: 0.3; }
-  85% { transform: translate(5px, 5px) scale(0.3); opacity: 0.6; }
-}
-
-@keyframes avatar-sparkle-b {
-  0%, 100% { transform: translate(92px, 20px) scale(0); opacity: 0; }
-  20% { transform: translate(92px, 18px) scale(1); opacity: 0.6; }
-  50% { transform: translate(96px, 8px) scale(0.5); opacity: 0.2; }
-  80% { transform: translate(98px, 3px) scale(0.8); opacity: 0.5; }
-}
-
-@keyframes avatar-sparkle-c {
-  0%, 100% { transform: translate(80px, 100px) scale(0); opacity: 0; }
-  25% { transform: translate(80px, 96px) scale(1); opacity: 0.5; }
-  50% { transform: translate(84px, 88px) scale(0.4); opacity: 0.15; }
-  75% { transform: translate(86px, 82px) scale(0.7); opacity: 0.5; }
-}
-
-/* Sunglasses gleam sweep effect */
-.pixel-avatar-gleam {
-  animation: avatar-glasses-gleam 5s ease-in-out infinite 1.5s;
-}
-
-@keyframes avatar-glasses-gleam {
-  0%, 80%, 100% { transform: translateX(0); opacity: 0; }
-  88% { opacity: 0.7; }
-  96% { transform: translateX(40px); opacity: 0; }
-}
-
-/* Pixel avatar carousel */
-.pixel-avatar-carousel {
-  position: relative;
-  overflow: hidden;
-  border-radius: 18px;
-  padding: 6px 0;
-  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.02), transparent);
-}
-
-.pixel-avatar-track {
-  display: flex;
-  transition: transform 0.45s ease;
-  width: 100%;
-}
-
-.pixel-avatar-slide {
-  min-width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 6px 0 8px;
-}
-
-.pixel-avatar-nav {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  pointer-events: none;
-  padding: 0 8px;
-}
-
-.pixel-avatar-nav-btn {
-  pointer-events: auto;
-  width: 32px;
-  height: 32px;
-  border-radius: 999px;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  background: rgba(255, 255, 255, 0.85);
-  color: #5c3325;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
-  transition: transform 0.2s ease, opacity 0.2s ease;
-}
-
-.pixel-avatar-nav-btn:hover {
-  transform: translateY(-1px);
-}
-
-.pixel-avatar-meta {
-  margin-top: 10px;
 }
 
 /* ========== SVG Vector Runner ========== */
@@ -2032,12 +1941,6 @@ button:active, [role="button"]:active {
    Cartoon / Animated Avatar Animations
    ═══════════════════════════════════════════ */
 
-.cartoon-avatar-stage {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-
 /* Idle breathing */
 .cartoon-avatar-breathe {
   animation: cartoon-breathe 3s ease-in-out infinite;
@@ -2048,71 +1951,13 @@ button:active, [role="button"]:active {
   50% { transform: translateY(-2px) scaleY(1.008); }
 }
 
-/* Glasses gleam sweep */
-.cartoon-gleam {
-  animation: cartoon-gleam-sweep 4s ease-in-out infinite;
-}
-@keyframes cartoon-gleam-sweep {
-  0%, 60%, 100% { opacity: 0.15; transform: translateX(0); }
-  70% { opacity: 0.6; transform: translateX(8px); }
-  80% { opacity: 0.15; transform: translateX(16px); }
-}
-
-/* Suitcase gentle sway */
-.cartoon-suitcase-sway {
-  animation: cartoon-sway 3s ease-in-out infinite;
-  transform-origin: 110px 100px;
-}
-@keyframes cartoon-sway {
-  0%, 100% { transform: rotate(0deg); }
-  30% { transform: rotate(2deg); }
-  70% { transform: rotate(-1.5deg); }
-}
-
-/* Hand push glasses micro-motion */
-.cartoon-push-glasses {
-  animation: cartoon-push 4s ease-in-out infinite;
-}
-@keyframes cartoon-push {
-  0%, 80%, 100% { transform: translateY(0); }
-  85% { transform: translateY(-2px) translateX(1px); }
-  90% { transform: translateY(0); }
-}
-
-/* Winter hands rub */
-.cartoon-hands-rub {
-  animation: cartoon-rub 2.5s ease-in-out infinite;
-}
-@keyframes cartoon-rub {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(1.5px); }
-  50% { transform: translateX(0); }
-  75% { transform: translateX(-1.5px); }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .pixel-avatar-frame-a,
-  .pixel-avatar-bounce,
-  .pixel-avatar-shadow,
-  .pixel-avatar-sparkle-a,
-  .pixel-avatar-sparkle-b,
-  .pixel-avatar-sparkle-c,
-  .pixel-avatar-gleam,
-  .cartoon-avatar-breathe,
-  .cartoon-gleam,
-  .cartoon-suitcase-sway,
-  .cartoon-push-glasses,
-  .cartoon-hands-rub {
-    animation: none !important;
-  }
-
-  .pixel-avatar-frame-b {
-    display: none;
+  .cartoon-avatar-breathe {
     animation: none !important;
   }
 }
 
-/* ========================================
+/* ═══════════════════════════════════════════
    Focus Timer Scene
    ======================================== */
 .focus-timer-surface {
@@ -2154,17 +1999,177 @@ button:active, [role="button"]:active {
   isolation: isolate;
 }
 
-.focus-timer-orbit {
-  position: absolute;
-  inset: 6px;
-  border: 1px dashed transparent;
-  border-radius: 9999px;
-  opacity: 0.45;
+/* ── Focus page surface: colours resolve through CSS variables so a live
+      `dark` class flip repaints without waiting for a React re-render. ── */
+.focus-page {
+  --focus-text: #2f3a24;
+  --focus-text-2: #65724f;
+  --focus-card: rgba(255, 255, 255, 0.72);
+  --focus-border: rgba(125, 145, 88, 0.28);
+  --focus-hi: rgba(255, 255, 255, 0.9);
+  --focus-lo: rgba(125, 145, 88, 0.16);
+  background-color: var(--focus-bg-light);
+  color: var(--focus-text);
 }
 
-.focus-timer-orbit-active {
-  animation: focus-orbit-rotate 10s linear infinite;
-  opacity: 0.8;
+.dark .focus-page:not(.focus-page-sci) {
+  --focus-text: #e5e3df;
+  --focus-text-2: #a8a6a2;
+  --focus-card: rgba(255, 255, 255, 0.07);
+  --focus-border: rgba(159, 184, 122, 0.32);
+  --focus-hi: rgba(255, 255, 255, 0.12);
+  --focus-lo: rgba(0, 0, 0, 0.35);
+  background-color: var(--focus-bg-dark);
+}
+
+.focus-page-sci {
+  --focus-text: #ffffff;
+  --focus-text-2: rgba(255, 255, 255, 0.72);
+  --focus-card: rgba(255, 255, 255, 0.1);
+  --focus-border: rgba(255, 255, 255, 0.22);
+  --focus-hi: rgba(255, 255, 255, 0.16);
+  --focus-lo: rgba(0, 0, 0, 0.4);
+  background-color: var(--focus-bg-light);
+  color: #ffffff;
+}
+
+/* ── Ambient light: three slow theme-coloured blobs behind the dial ── */
+.focus-ambient {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.focus-ambient-blob {
+  position: absolute;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--focus-accent) 42%, transparent) 0%,
+    color-mix(in srgb, var(--focus-accent) 14%, transparent) 48%,
+    transparent 72%
+  );
+  filter: blur(42px);
+  opacity: 0.55;
+  will-change: transform;
+}
+
+.focus-page-sci .focus-ambient-blob {
+  opacity: 0.75;
+}
+
+.focus-ambient-a {
+  width: 21rem;
+  height: 21rem;
+  top: -7rem;
+  left: -8rem;
+  animation: focus-ambient-a 19s ease-in-out infinite alternate;
+}
+
+.focus-ambient-b {
+  width: 17rem;
+  height: 17rem;
+  top: 34%;
+  right: -7rem;
+  animation: focus-ambient-b 23s ease-in-out infinite alternate;
+}
+
+.focus-ambient-c {
+  width: 19rem;
+  height: 19rem;
+  bottom: -8rem;
+  left: 18%;
+  animation: focus-ambient-c 27s ease-in-out infinite alternate;
+}
+
+@keyframes focus-ambient-a {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(3.5rem, 2.5rem, 0) scale(1.14);
+  }
+}
+
+@keyframes focus-ambient-b {
+  from {
+    transform: translate3d(0, 0, 0) scale(1.06);
+  }
+  to {
+    transform: translate3d(-3rem, -2.75rem, 0) scale(0.94);
+  }
+}
+
+@keyframes focus-ambient-c {
+  from {
+    transform: translate3d(0, 0, 0) scale(0.95);
+  }
+  to {
+    transform: translate3d(2.25rem, -2rem, 0) scale(1.1);
+  }
+}
+
+/* ── Dial face: layered light + shadow instead of a flat disc ── */
+.focus-timer-face {
+  box-shadow:
+    0 26px 54px -22px color-mix(in srgb, var(--focus-accent) 55%, transparent),
+    0 6px 18px -10px var(--focus-lo),
+    0 1px 0 0 var(--focus-hi) inset,
+    0 -16px 30px -20px var(--focus-lo) inset;
+}
+
+/* ── Glass surfaces used by the stat / hint / mode cards ── */
+.focus-card {
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  box-shadow:
+    0 10px 26px -16px var(--focus-lo),
+    0 1px 0 0 var(--focus-hi) inset;
+}
+
+.focus-start-btn {
+  box-shadow:
+    0 14px 30px -12px color-mix(in srgb, var(--focus-accent) 70%, transparent),
+    0 1px 0 0 rgba(255, 255, 255, 0.28) inset;
+}
+
+.focus-timer-ticks line {
+  stroke: var(--focus-text-2);
+  stroke-linecap: round;
+  opacity: 0.22;
+}
+.focus-timer-ticks line.focus-tick-major {
+  opacity: 0.42;
+}
+
+.focus-timer-arc {
+  transition: stroke-dashoffset 0.92s linear;
+  filter: drop-shadow(0 2px 5px color-mix(in srgb, var(--focus-accent) 38%, transparent));
+}
+
+.focus-timer-arc-idle {
+  transition: stroke-dashoffset 0.32s ease;
+}
+
+.focus-timer-arc-active {
+  filter: drop-shadow(0 0 11px color-mix(in srgb, var(--focus-accent) 62%, transparent));
+}
+
+/* Near the end of a countdown the arc starts to breathe. */
+.focus-timer-arc-ending {
+  animation: focus-arc-ending 1.6s ease-in-out infinite;
+}
+
+@keyframes focus-arc-ending {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.62;
+  }
 }
 
 .focus-timer-progress-active {
@@ -2274,15 +2279,6 @@ button:active, [role="button"]:active {
   }
 }
 
-@keyframes focus-orbit-rotate {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @keyframes focus-anchor-pulse {
   0%,
   100% {
@@ -2349,9 +2345,177 @@ button:active, [role="button"]:active {
   }
 }
 
+/* ═══════════════════════════════════════════
+   Apple-style Loading Animation
+   ═══════════════════════════════════════════ */
+
+.apple-spinner-wrap {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.apple-spinner-glow {
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--eye-accent-soft, rgba(138,154,91,0.15)) 0%, transparent 70%);
+  animation: apple-glow-breathe 2.5s ease-in-out infinite;
+}
+
+.apple-spinner-ring {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  border-top-color: var(--eye-accent, #8a9a5b);
+  border-right-color: var(--eye-accent, #8a9a5b);
+  animation: apple-spin 0.9s cubic-bezier(0.5, 0.15, 0.5, 0.85) infinite;
+}
+
+.apple-spinner-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--eye-accent, #8a9a5b);
+  animation: apple-dot-pulse 2s ease-in-out infinite;
+}
+
+.apple-loading-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding: 40px 48px;
+  border-radius: 28px;
+  background: var(--eye-surface-elevated, rgba(255,255,255,0.95));
+  backdrop-filter: blur(30px);
+  -webkit-backdrop-filter: blur(30px);
+  box-shadow:
+    0 0 0 0.5px rgba(0,0,0,0.04),
+    0 8px 40px rgba(0,0,0,0.06),
+    0 2px 8px rgba(0,0,0,0.04);
+}
+
+.apple-loading-text {
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--eye-text-secondary, rgba(60,60,67,0.6));
+}
+
+@keyframes apple-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes apple-glow-breathe {
+  0%, 100% { opacity: 0.6; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+@keyframes apple-dot-pulse {
+  0%, 100% { opacity: 0.4; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+/* ═══════════════════════════════════════════
+   Apple-style Global UI Refinement
+   ═══════════════════════════════════════════ */
+
+/* Larger border radius for cards */
+.bg-eye-bg-secondary {
+  border-radius: 20px !important;
+}
+
+/* Frosted glass on secondary surfaces */
+.bg-eye-bg-secondary\/80 {
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+}
+
+/* Bottom nav frosted glass upgrade */
+nav.bg-eye-bg-secondary\/80 {
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-top: 0.5px solid var(--eye-border, rgba(0,0,0,0.08)) !important;
+}
+
+/* Feature tile apple style */
+.feature-tile {
+  border-radius: 18px;
+  transition: all 0.25s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+.feature-tile:hover {
+  background: var(--eye-accent-soft, rgba(138,154,91,0.06));
+}
+.feature-tile:active {
+  transform: scale(0.97);
+  opacity: 0.85;
+}
+
+/* Settings card apple style */
+.settings-card {
+  border-radius: 18px;
+  transition: all 0.25s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+.settings-card:hover {
+  background: var(--eye-accent-soft, rgba(138,154,91,0.06));
+}
+.settings-card:active {
+  transform: scale(0.97);
+  opacity: 0.85;
+}
+
+/* Smooth page transitions */
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-enter {
+  animation: page-enter 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+
+/* Apple-style button press */
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Rounded modal/panel */
+.rounded-2xl {
+  border-radius: 20px !important;
+}
+
+.rounded-3xl {
+  border-radius: 24px !important;
+}
+
+/* Apple-style shadow refinement */
+.shadow-sm {
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04), 0 0 0 0.5px rgba(0,0,0,0.02) !important;
+}
+
+/* Smooth transitions for interactive elements */
+a, button, [role="button"] {
+  transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
+}
+
+a:active, button:active, [role="button"]:active {
+  opacity: 0.7;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .focus-scene-glow,
-  .focus-timer-orbit-active,
   .focus-timer-anchor-active,
   .focus-time-live,
   .focus-digital-live,

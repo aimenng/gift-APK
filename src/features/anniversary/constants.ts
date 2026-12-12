@@ -1,6 +1,10 @@
 import { Cake, Plane, Heart, Gift, Star, Music, Coffee, Camera, Home, GraduationCap, Briefcase, Baby } from 'lucide-react';
 
 // Event type configuration with icons and colors
+// v2：1.0 的九色彩虹（pink/purple/blue/teal/indigo/sky/slate…）已废。
+// 只留三族语义色：恋爱/纪念类用 --rose-soft/--rose（DESIGN.md「恋爱/心动类内容」），
+// 提醒类（生日、特别日）用 --amber-soft/--amber，其余一律中性 paper-3/ink-2。
+// icon / label / defaultImage 三个字段被 home/widgets/NextDate.tsx 读取，未作任何改动。
 export const EVENT_TYPE_Config: Record<string, {
     icon: any;
     bgColor: string;
@@ -10,114 +14,114 @@ export const EVENT_TYPE_Config: Record<string, {
 }> = {
     '纪念日': {
         icon: Heart,
-        bgColor: 'bg-pink-100 dark:bg-pink-900/30',
-        iconColor: 'text-pink-500',
+        bgColor: 'bg-[var(--rose-soft)]',
+        iconColor: 'text-[var(--rose)]',
         label: '纪念日',
         defaultImage: 'https://images.unsplash.com/photo-1518199266791-5375a83190b7?w=200&h=200&fit=crop'
     },
     '生日': {
         icon: Cake,
-        bgColor: 'bg-amber-100 dark:bg-amber-900/30',
-        iconColor: 'text-amber-500',
+        bgColor: 'bg-[var(--amber-soft)]',
+        iconColor: 'text-[var(--amber)]',
         label: '生日',
         defaultImage: 'https://images.unsplash.com/photo-1558636508-e0db3814bd1d?w=200&h=200&fit=crop'
     },
     '结婚': {
         icon: Heart,
-        bgColor: 'bg-rose-100 dark:bg-rose-900/30',
-        iconColor: 'text-rose-500',
+        bgColor: 'bg-[var(--rose-soft)]',
+        iconColor: 'text-[var(--rose)]',
         label: '结婚',
         defaultImage: 'https://images.unsplash.com/photo-1519741497674-611481863552?w=200&h=200&fit=crop'
     },
     '礼物': {
         icon: Gift,
-        bgColor: 'bg-purple-100 dark:bg-purple-900/30',
-        iconColor: 'text-purple-500',
+        bgColor: 'bg-[var(--rose-soft)]',
+        iconColor: 'text-[var(--rose)]',
         label: '礼物',
         defaultImage: 'https://images.unsplash.com/photo-1549465220-1a8b9238cd48?w=200&h=200&fit=crop'
     },
     '旅行': {
         icon: Plane,
-        bgColor: 'bg-blue-100 dark:bg-blue-900/30',
-        iconColor: 'text-blue-500',
+        bgColor: 'bg-[var(--paper-3)]',
+        iconColor: 'text-[var(--ink-2)]',
         label: '旅行',
         defaultImage: 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=200&h=200&fit=crop'
     },
     '约会': {
         icon: Coffee,
-        bgColor: 'bg-orange-100 dark:bg-orange-900/30',
-        iconColor: 'text-orange-500',
+        bgColor: 'bg-[var(--rose-soft)]',
+        iconColor: 'text-[var(--rose)]',
         label: '约会',
         defaultImage: 'https://images.unsplash.com/photo-1511920170033-f8396924c348?w=200&h=200&fit=crop'
     },
     '纪念照': {
         icon: Camera,
-        bgColor: 'bg-teal-100 dark:bg-teal-900/30',
-        iconColor: 'text-teal-500',
+        bgColor: 'bg-[var(--rose-soft)]',
+        iconColor: 'text-[var(--rose)]',
         label: '纪念照',
         defaultImage: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=200&h=200&fit=crop'
     },
     '音乐会': {
         icon: Music,
-        bgColor: 'bg-indigo-100 dark:bg-indigo-900/30',
-        iconColor: 'text-indigo-500',
+        bgColor: 'bg-[var(--paper-3)]',
+        iconColor: 'text-[var(--ink-2)]',
         label: '音乐会',
         defaultImage: 'https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=200&h=200&fit=crop'
     },
     '新家': {
         icon: Home,
-        bgColor: 'bg-green-100 dark:bg-green-900/30',
-        iconColor: 'text-green-500',
+        bgColor: 'bg-[var(--paper-3)]',
+        iconColor: 'text-[var(--ink-2)]',
         label: '新家',
         defaultImage: 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=200&h=200&fit=crop'
     },
     '毕业': {
         icon: GraduationCap,
-        bgColor: 'bg-sky-100 dark:bg-sky-900/30',
-        iconColor: 'text-sky-500',
+        bgColor: 'bg-[var(--paper-3)]',
+        iconColor: 'text-[var(--ink-2)]',
         label: '毕业',
         defaultImage: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=200&h=200&fit=crop'
     },
     '工作': {
         icon: Briefcase,
-        bgColor: 'bg-slate-100 dark:bg-slate-900/30',
-        iconColor: 'text-slate-500',
+        bgColor: 'bg-[var(--paper-3)]',
+        iconColor: 'text-[var(--ink-2)]',
         label: '工作',
         defaultImage: 'https://images.unsplash.com/photo-1497215842964-222b430dc094?w=200&h=200&fit=crop'
     },
     '宝宝': {
         icon: Baby,
-        bgColor: 'bg-pink-100 dark:bg-pink-900/30',
-        iconColor: 'text-pink-400',
+        bgColor: 'bg-[var(--rose-soft)]',
+        iconColor: 'text-[var(--rose)]',
         label: '宝宝',
         defaultImage: 'https://images.unsplash.com/photo-1519689680058-324335c77eba?w=200&h=200&fit=crop'
     },
     '特别日': {
         icon: Star,
-        bgColor: 'bg-yellow-100 dark:bg-yellow-900/30',
-        iconColor: 'text-yellow-500',
+        bgColor: 'bg-[var(--amber-soft)]',
+        iconColor: 'text-[var(--amber)]',
         label: '特别日',
         defaultImage: 'https://images.unsplash.com/photo-1513151233558-d860c5398176?w=200&h=200&fit=crop'
     },
     // Legacy English types for backward compatibility
     'anniversary': {
         icon: Heart,
-        bgColor: 'bg-pink-100 dark:bg-pink-900/30',
-        iconColor: 'text-pink-500',
+        bgColor: 'bg-[var(--rose-soft)]',
+        iconColor: 'text-[var(--rose)]',
         label: '纪念日',
         defaultImage: 'https://images.unsplash.com/photo-1518199266791-5375a83190b7?w=200&h=200&fit=crop'
     },
     'birthday': {
         icon: Cake,
-        bgColor: 'bg-amber-100 dark:bg-amber-900/30',
-        iconColor: 'text-amber-500',
+        bgColor: 'bg-[var(--amber-soft)]',
+        iconColor: 'text-[var(--amber)]',
         label: '生日',
         defaultImage: 'https://images.unsplash.com/photo-1558636508-e0db3814bd1d?w=200&h=200&fit=crop'
     },
     'trip': {
         icon: Plane,
-        bgColor: 'bg-blue-100 dark:bg-blue-900/30',
-        iconColor: 'text-blue-500',
+        bgColor: 'bg-[var(--paper-3)]',
+        iconColor: 'text-[var(--ink-2)]',
         label: '旅行',
         defaultImage: 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=200&h=200&fit=crop'
     },
@@ -126,8 +130,8 @@ export const EVENT_TYPE_Config: Record<string, {
 // Default config for unknown types
 export const DEFAULT_CONFIG = {
     icon: Star,
-    bgColor: 'bg-gray-100 dark:bg-gray-800',
-    iconColor: 'text-gray-500',
+    bgColor: 'bg-[var(--paper-3)]',
+    iconColor: 'text-[var(--ink-2)]',
     label: '事件',
     defaultImage: undefined as string | undefined
 };

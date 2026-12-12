@@ -12,6 +12,9 @@ const MIME_TO_EXT = {
   'image/webp': 'webp',
   'image/gif': 'gif',
 };
+const ALLOWED_INLINE_IMAGE_MIMES = new Set(Object.keys(MIME_TO_EXT));
+const EXTERNAL_IMAGE_MAX_LENGTH = 2048;
+const EXTERNAL_IMAGE_ALLOWED_PREFIXES = ['/api/images/', '/api/avatars/', 'https://'];
 
 let bucketReadyPromise = null;
 const signedUrlCache = new Map();
@@ -148,10 +151,50 @@ export const validateMemoryImageInput = (image) => {
   if (typeof image !== 'string' || !image.trim()) {
     throw buildHttpError(400, 'image is required');
   }
-  const parsed = parseDataUrl(image);
+  const value = image.trim();
+  const parsed = parseDataUrl(value);
   if (parsed) {
+    // 只有这几种栅格格式会落库/上传。image/svg+xml 之类可以在浏览器里执行脚本，
+    // 绝不能以原始 content-type 写进（可能是公共的）图片桶。
+    if (!ALLOWED_INLINE_IMAGE_MIMES.has(parsed.mime)) {
+      throw buildHttpError(400, `不支持的图片格式：${parsed.mime}`);
+    }
     ensureDataUrlSizeWithinLimit(parsed);
+    return;
   }
+  // 非 data URL 之前完全不校验：任意外链（追踪像素、钓鱼图）都能写进回忆并渲染出来。
+  if (value.startsWith(STORAGE_REF_PREFIX)) return;
+  if (value.length > EXTERNAL_IMAGE_MAX_LENGTH) {
+    throw buildHttpError(400, `image 过长（≤${EXTERNAL_IMAGE_MAX_LENGTH} 字符）`);
+  }
+  if (!EXTERNAL_IMAGE_ALLOWED_PREFIXES.some((prefix) => value.startsWith(prefix))) {
+    throw buildHttpError(400, 'image 必须是 data URL、storage: 引用、站内图片路径或 https 链接');
+  }
+};
+
+// 回忆墙的模糊占位图：客户端把原图缩到 ~20px 宽再压成 JPEG data URL 传上来，
+// 用来在原图加载完之前占住版位。必须比原图小两个数量级，所以单独限长，
+// 不走 ensureDataUrlSizeWithinLimit（那是给 10MB 原图用的）。
+export const MEMORY_BLUR_MAX_LENGTH = 4096;
+
+export const validateMemoryBlurInput = (blur) => {
+  if (blur === undefined || blur === null) return null;
+  if (typeof blur !== 'string') {
+    throw buildHttpError(400, 'imageBlur 必须是字符串');
+  }
+  const value = blur.trim();
+  if (!value) return null;
+  if (value.length > MEMORY_BLUR_MAX_LENGTH) {
+    throw buildHttpError(400, `imageBlur 过长（≤${MEMORY_BLUR_MAX_LENGTH} 字符）`);
+  }
+  const parsed = parseDataUrl(value);
+  if (!parsed) {
+    throw buildHttpError(400, 'imageBlur 必须是 data URL');
+  }
+  if (!ALLOWED_INLINE_IMAGE_MIMES.has(parsed.mime)) {
+    throw buildHttpError(400, `不支持的占位图格式：${parsed.mime}`);
+  }
+  return value;
 };
 
 export const toStorageRef = (storageKey) => {
@@ -210,6 +253,11 @@ export const persistMemoryImageDetailed = async (image, userId) => {
   const parsed = parseDataUrl(image);
   if (!parsed) {
     return { image, uploaded: false, storageKey: null };
+  }
+
+  // 纵深防御：即使调用方忘了先 validate，这里也不允许把可执行格式按原样 content-type 上传。
+  if (!ALLOWED_INLINE_IMAGE_MIMES.has(parsed.mime)) {
+    throw buildHttpError(400, `不支持的图片格式：${parsed.mime}`);
   }
 
   ensureDataUrlSizeWithinLimit(parsed);

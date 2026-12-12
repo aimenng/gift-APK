@@ -166,6 +166,45 @@ export async function fileToBase64(file: File): Promise<string> {
   });
 }
 
+/**
+ * 把一张图缩到 ~20px 宽、压成低质量 JPEG 的 data URL，用作回忆墙的模糊占位图。
+ *
+ * 回忆墙的卡片在原图加载完之前高度是 0，图片一张张到达时整列会反复重排
+ * （布局抖动）。有了占位图就能先用色块顶住版位，原图再淡入。
+ *
+ * 失败一律返回空串：占位图是锦上添花，不能因为它挂了就挡住上传。
+ */
+export async function createBlurPlaceholder(
+  source: File | string,
+  targetWidth: number = 20
+): Promise<string> {
+  try {
+    const dataUrl = typeof source === 'string' ? source : await fileToBase64(source);
+    return await new Promise<string>((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = targetWidth / Math.max(1, img.width);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve('');
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        // 20px 宽只剩色块，再高画质只是浪费字节；0.5 足够撑住 4096 字符上限。
+        const encoded = canvas.toDataURL('image/jpeg', 0.5);
+        resolve(encoded.startsWith('data:image/') ? encoded : '');
+      };
+      img.onerror = () => resolve('');
+      img.src = dataUrl;
+    });
+  } catch {
+    return '';
+  }
+}
+
 const exifDateToIso = (value: string): string | null => {
   // Typical EXIF: 2024:02:09 13:45:10
   const m = value.match(

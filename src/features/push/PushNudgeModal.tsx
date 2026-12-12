@@ -133,13 +133,11 @@ export const PushNudgeModal: React.FC<PushNudgeModalProps> = ({ isOpen, onClose 
     } catch (error) {
       const message = error instanceof Error ? error.message : '发送失败';
       // 后端在冷却期回 429 并带 retryAfterSeconds，直接把倒计时接上。
+      // 两条分支的提示完全一样，区别只有 startCooldown —— 写成三元，别留一对
+      // 长得像有差别的 if/else 让人去读第二遍。
       const retry = Number((error as { retryAfterSeconds?: number })?.retryAfterSeconds);
-      if (Number.isFinite(retry) && retry > 0) {
-        startCooldown(retry);
-        showToast(message, 'error');
-      } else {
-        showToast(message, 'error');
-      }
+      if (Number.isFinite(retry) && retry > 0) startCooldown(retry);
+      showToast(message, 'error');
     } finally {
       setNudging(false);
     }
@@ -151,98 +149,94 @@ export const PushNudgeModal: React.FC<PushNudgeModalProps> = ({ isOpen, onClose 
   const canNudge = Boolean(partner?.id) && configured && cooldown === 0 && !nudging;
 
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm animate-fade-in"
-      onClick={onClose}
-    >
+    <div className="v2-modal-backdrop" onClick={onClose}>
       <div
-        className="w-full max-w-sm bg-[var(--eye-bg-primary)] rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-slide-up"
+        className="v2-modal v2-page"
         onClick={(event) => event.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="想你了"
       >
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <Heart className="w-5 h-5 text-pink-500" />
-            <h3 className="text-lg font-bold text-[var(--eye-text-primary)]">想你了</h3>
+        <div className="v2-modal-handle" aria-hidden />
+
+        <header className="v2-modal-header">
+          <div className="flex min-w-0 items-center gap-2">
+            <Heart className="size-5 shrink-0 text-[var(--rose)]" strokeWidth={1.75} aria-hidden />
+            <h2 className="v2-title truncate">想你了</h2>
           </div>
-          <button
-            onClick={onClose}
-            className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-[var(--eye-text-secondary)]"
-            aria-label="关闭"
-          >
-            <X className="w-5 h-5" />
+          <button type="button" onClick={onClose} className="v2-icon-btn" aria-label="关闭">
+            <X className="size-5" />
           </button>
-        </div>
+        </header>
 
-        <p className="text-xs text-[var(--eye-text-secondary)] leading-relaxed mb-6">
-          我在这台设备上戳一下，对方的手机就会弹出一条通知——不用打开应用也能收到。
-        </p>
-
-        <div className="flex flex-col items-center mb-6">
-          <button
-            onClick={() => void handleNudge()}
-            disabled={!canNudge}
-            className="flex items-center justify-center w-28 h-28 rounded-full bg-gradient-to-br from-pink-500 to-rose-500 text-white shadow-lg active:scale-95 transition-all disabled:opacity-40 disabled:active:scale-100"
-            aria-label="戳一下对方"
-          >
-            {nudging ? <Loader2 className="w-9 h-9 animate-spin" /> : <Heart className="w-12 h-12" />}
-          </button>
-          <p className="mt-3 text-xs text-[var(--eye-text-secondary)] min-h-[18px]">
-            {!partner?.id
-              ? '先绑定伴侣才能戳 TA'
-              : !configured
-                ? '服务端还没配置通知密钥（VAPID），暂时发不出去'
-                : cooldown > 0
-                  ? `刚戳过啦，${cooldown} 秒后可再戳`
-                  : '按一下，让 TA 知道你在这'}
+        <div className="v2-modal-body space-y-6">
+          <p className="v2-caption">
+            我在这台设备上戳一下，对方的手机就会弹出一条通知——不用打开应用也能收到。
           </p>
-        </div>
 
-        <div className="rounded-2xl border border-[var(--eye-border)] p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0">
-              {status?.subscribed ? (
-                <Bell className="w-4 h-4 text-emerald-500 shrink-0" />
-              ) : (
-                <BellOff className="w-4 h-4 text-[var(--eye-text-secondary)] shrink-0" />
-              )}
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-[var(--eye-text-primary)] leading-tight">
-                  在这台设备接收通知
-                </p>
-                <p className="text-[11px] text-[var(--eye-text-secondary)] leading-tight mt-0.5">
-                  {loading
-                    ? '检查中…'
-                    : !supported
-                      ? '当前浏览器不支持系统通知（iOS 需先「添加到主屏幕」）'
-                      : status?.subscribed
-                        ? `已开启 · 本账号共 ${status.deviceCount} 台设备`
-                        : '未开启，对方戳你时收不到提醒'}
+          <div className="flex flex-col items-center">
+            <button
+              type="button"
+              onClick={() => void handleNudge()}
+              disabled={!canNudge}
+              className="flex size-28 items-center justify-center rounded-full bg-[var(--rose)] text-white shadow-[var(--shadow-float)] transition-transform active:scale-95 disabled:opacity-40 disabled:active:scale-100"
+              aria-label="戳一下对方"
+            >
+              {nudging ? <Loader2 className="size-9 animate-spin" /> : <Heart className="size-12" />}
+            </button>
+            <p className="v2-caption mt-3 min-h-[18px]">
+              {!partner?.id
+                ? '先绑定伴侣才能戳 TA'
+                : !configured
+                  ? '服务端还没配置通知密钥（VAPID），暂时发不出去'
+                  : cooldown > 0
+                    ? `刚戳过啦，${cooldown} 秒后可再戳`
+                    : '按一下，让 TA 知道你在这'}
+            </p>
+          </div>
+
+          <div className="v2-list">
+            <div className="v2-row">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                {status?.subscribed ? (
+                  <Bell className="size-4 shrink-0 text-[var(--sage-500)]" aria-hidden />
+                ) : (
+                  <BellOff className="size-4 shrink-0 text-[var(--ink-3)]" aria-hidden />
+                )}
+                <div className="min-w-0">
+                  <p className="v2-subtitle">
+                    在这台设备接收通知
+                  </p>
+                  <p className="v2-micro mt-0.5">
+                    {loading
+                      ? '检查中…'
+                      : !supported
+                        ? '当前浏览器不支持系统通知（iOS 需先「添加到主屏幕」）'
+                        : status?.subscribed
+                          ? `已开启 · 本账号共 ${status.deviceCount} 台设备`
+                          : '未开启，对方戳你时收不到提醒'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleToggleNotifications()}
+                disabled={!supported || !configured || loading || toggling}
+                role="switch"
+                aria-checked={Boolean(status?.subscribed)}
+                aria-label="在这台设备接收通知"
+                className={`v2-toggle ${status?.subscribed ? 'is-on' : ''} disabled:opacity-40`}
+              />
+            </div>
+
+            {permission === 'denied' && supported && (
+              <div className="v2-row">
+                <p className="v2-micro !leading-relaxed" style={{ color: 'var(--danger)' }}>
+                  浏览器已拒绝本站通知。到地址栏左侧的站点设置里把「通知」改回允许，再回来打开。
                 </p>
               </div>
-            </div>
-            <button
-              onClick={() => void handleToggleNotifications()}
-              disabled={!supported || !configured || loading || toggling}
-              role="switch"
-              aria-checked={Boolean(status?.subscribed)}
-              aria-label="在这台设备接收通知"
-              className={`relative w-12 h-7 rounded-full transition-colors shrink-0 disabled:opacity-40 ${
-                status?.subscribed ? 'bg-emerald-500' : 'bg-[var(--eye-border)]'
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 size-6 rounded-full bg-white shadow transition-all ${
-                  status?.subscribed ? 'left-[1.375rem]' : 'left-0.5'
-                }`}
-              />
-            </button>
+            )}
           </div>
-
-          {permission === 'denied' && supported && (
-            <p className="mt-3 text-[11px] text-rose-500 leading-relaxed">
-              浏览器已拒绝本站通知。到地址栏左侧的站点设置里把「通知」改回允许，再回来打开。
-            </p>
-          )}
         </div>
       </div>
     </div>

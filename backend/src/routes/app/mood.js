@@ -1,43 +1,17 @@
-/** mood 领域路由（从 appRoutes.js 拆出，逻辑未改） */
+/** mood 领域路由（共享 Zod 契约 + 薄 HTTP adapter） */
 import { Router } from 'express';
-import crypto from 'node:crypto';
 import { requireAuth } from '../../auth.js';
-import { mapEvent, mapMemory, mapNotification, mapSettings, normalizeAvatar } from '../../mappers.js';
-import { toAvatarUrl } from '../../avatarUrl.js';
-import { fetchLinkPreview } from '../../linkPreview.js';
-import {
-  checkNudgeCooldown,
-  isPushEnabled,
-  markNudgeSent,
-  normalizeSubscription,
-  notConfiguredError,
-  sendPushToUser,
-} from '../../push.js';
-import { redactMoodEntry, redactPeriodEntry } from '../../privacy.js';
+import { redactMoodEntry } from '../../privacy.js';
 import { supabase } from '../../supabaseClient.js';
+import { buildHttpError, todayInShanghai, withAsync } from '../../helpers.js';
 import {
-  addHoursIso,
-  addNotification,
-  assertDateString,
-  assertInviteCode,
-  buildHttpError,
-  ensureUserSettings,
-  getUserById,
-  getUserByInviteCode,
-  nowIso,
-  syncConnectionSettings,
-  withAsync,
-} from '../../helpers.js';
-import { config } from '../../config.js';
-import {
-  extractStorageKeyFromImage,
-  persistMemoryImageDetailed,
-  removeStoredMemoryImages,
-  resolveMemoryImageUrl,
-  validateMemoryImageInput,
-} from '../../imageStorage.js';
-import * as __services from '../../services/appServices.js';
-const { RANDOM_ROTATIONS, MEMORY_TITLE_MAX_LENGTH, EVENT_TITLE_MAX_LENGTH, EVENT_SUBTITLE_MAX_LENGTH, EVENT_TYPE_MAX_LENGTH, MEMORY_CREATE_DEDUP_TTL_MS, EVENT_CREATE_DEDUP_TTL_MS, memoryCreateInFlight, memoryCreateRecent, eventCreateInFlight, eventCreateRecent, fireAndForget, isPendingBindingConflict, isLikelySupabaseNetworkError, pickRandomRotation, normalizeMemoryRotation, normalizeRequiredText, normalizeOptionalText, normalizeDateOnlyString, parseStrictDateOnlyString, parseOptionalStrictDate, buildMemoryCreateDedupKey, pruneRecentMemoryCreateMap, buildEventCreateDedupKey, pruneRecentEventCreateMap, computeYearStats, mapWithConcurrency, parsePaginationQuery, buildPaginationMeta, buildPaginationMetaWithoutCount, buildSharedUserIds, loadUserMapByIds, loadMemoriesByUsers, loadYearStatsByUsers, loadEventsByUsers, PERIOD_FLOW_LEVELS, PERIOD_MOOD_CANONICAL, FOCUS_TIMER_MODES, FOCUS_TIMER_DEFAULT_INITIAL_SECONDS, FOCUS_TIMER_MIN_INITIAL_SECONDS, FOCUS_TIMER_MAX_INITIAL_SECONDS, FOCUS_TIMER_MAX_CURRENT_SECONDS, clampNonNegativeInt, toDateOnly, normalizePeriodMood, mapFocusStats, mapFocusTimerState, computeFocusTimerCurrentSeconds, ensureFocusStatsRow, ensureFocusTimerStateRow, mapPeriodAuthor, mapPeriodEntry, cleanupUploadedImages, mapMemoryForResponse, mapMemoriesForResponse, createBindingRequest, loadLatestPendingByRequester, loadLatestPendingByTarget, expireStalePendingBindingsForPair, getConnectPendingState, expirePendingBindingsForRequester, expirePendingBindingsForTarget, applyBindingAcceptance, loadFuzzyHealthFlags, DIARY_CONTENT_MAX_LENGTH, mapDiaryEntry, WISH_TITLE_MAX_LENGTH, WISH_LINK_MAX_LENGTH, mapWish, VALID_MOODS, MOOD_NOTE_MAX_LENGTH, mapDailyMood, THUMBKISS_WINDOW_SECONDS, mapThumbkissSession, unsubscribeHandler } = __services;
+  loadFuzzyHealthFlags,
+  loadUserMapByIds,
+  mapDailyMood,
+} from '../../services/appServices.js';
+import { notifyChangeSoon } from '../../notify.js';
+import { loadCoupleMemberIds, resolveCouple } from '../../couple.js';
+import { moodDateSchema, moodUpsertSchema } from '../../../../shared/contracts/mood.js';
 
 const router = Router();
 
@@ -45,77 +19,91 @@ router.get(
   '/mood',
   requireAuth,
   withAsync(async (req, res) => {
-    const { data: user, error: userError } = await supabase
-      .from('users')
-      .select('id,partner_id')
-      .eq('id', req.userId)
-      .single();
-    if (userError) throw userError;
+    const { coupleId } = await resolveCouple(req.userId);
+    const memberIds = await loadCoupleMemberIds(coupleId);
 
-    const sharedIds = buildSharedUserIds(user);
     const { data: rows, error } = await supabase
       .from('daily_mood_entries')
       .select('*')
-      .in('user_id', sharedIds)
+      .eq('couple_id', coupleId)
       .order('entry_date', { ascending: false })
       .limit(90);
     if (error) throw error;
 
     const [authorMap, fuzzyFlags] = await Promise.all([
-      loadUserMapByIds(sharedIds),
-      loadFuzzyHealthFlags(sharedIds),
+      loadUserMapByIds(memberIds),
+      loadFuzzyHealthFlags(memberIds),
     ]);
 
     const entries = (rows || []).map((r) =>
-      redactMoodEntry(mapDailyMood(r, authorMap), r.user_id === req.userId, Boolean(fuzzyFlags.get(r.user_id)))
+      redactMoodEntry(
+        mapDailyMood(r, authorMap),
+        r.user_id === req.userId,
+        Boolean(fuzzyFlags.get(r.user_id)),
+      ),
     );
 
     return res.json({ entries });
-  })
+  }),
 );
 
 router.post(
   '/mood',
   requireAuth,
   withAsync(async (req, res) => {
-    const moodRaw = typeof req.body?.mood === 'string' ? req.body.mood.trim().toLowerCase() : '';
-    if (!VALID_MOODS.has(moodRaw)) {
-      throw buildHttpError(400, 'mood 必须是 happy/calm/sad/anxious/angry 之一');
+    const parsed = moodUpsertSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      throw buildHttpError(400, parsed.error.issues[0]?.message || '请求参数无效');
     }
-    const noteRaw = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
-    const note = noteRaw.slice(0, MOOD_NOTE_MAX_LENGTH) || null;
-    const dateStr = parseOptionalStrictDate(req.body?.date, 'date');
-    const entryDate = dateStr || new Date().toISOString().slice(0, 10);
+    const { mood, note, date } = parsed.data;
+    const entryDate = date || todayInShanghai();
 
     const { data, error } = await supabase
       .from('daily_mood_entries')
       .upsert(
-        { user_id: req.userId, mood: moodRaw, note, entry_date: entryDate },
-        { onConflict: 'user_id,entry_date' }
+        { user_id: req.userId, mood, note, entry_date: entryDate },
+        { onConflict: 'user_id,entry_date' },
       )
       .select('*')
       .single();
     if (error) throw error;
 
     const authorMap = await loadUserMapByIds([req.userId]);
+    notifyChangeSoon({
+      userId: req.userId,
+      table: 'daily_mood_entries',
+      action: 'update',
+      recordId: data?.id ?? null,
+    });
     return res.json({ entry: mapDailyMood(data, authorMap) });
-  })
+  }),
 );
 
 router.delete(
   '/mood/:date',
   requireAuth,
   withAsync(async (req, res) => {
-    const dateStr = parseStrictDateOnlyString(req.params.date);
-    if (!dateStr) throw buildHttpError(400, 'date 参数无效，必须是 YYYY-MM-DD');
-    const { error } = await supabase
+    const parsedDate = moodDateSchema.safeParse(req.params.date);
+    if (!parsedDate.success) {
+      throw buildHttpError(400, parsedDate.error.issues[0]?.message || 'date 参数无效，必须是 YYYY-MM-DD');
+    }
+    const { data, error } = await supabase
       .from('daily_mood_entries')
       .delete()
       .eq('user_id', req.userId)
-      .eq('entry_date', dateStr);
+      .eq('entry_date', parsedDate.data)
+      .select('id');
     if (error) throw error;
+    if (data?.length) {
+      notifyChangeSoon({
+        userId: req.userId,
+        table: 'daily_mood_entries',
+        action: 'delete',
+        recordId: data[0].id,
+      });
+    }
     return res.status(204).send();
-  })
+  }),
 );
 
 export default router;

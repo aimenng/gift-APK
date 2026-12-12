@@ -1,4 +1,4 @@
-/** notifications 领域路由（从 appRoutes.js 拆出，逻辑未改） */
+﻿/** notifications 领域路由（从 appRoutes.js 拆出，逻辑未改） */
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import { requireAuth } from '../../auth.js';
@@ -18,7 +18,6 @@ import { supabase } from '../../supabaseClient.js';
 import {
   addHoursIso,
   addNotification,
-  assertDateString,
   assertInviteCode,
   buildHttpError,
   ensureUserSettings,
@@ -40,6 +39,9 @@ import * as __services from '../../services/appServices.js';
 const { RANDOM_ROTATIONS, MEMORY_TITLE_MAX_LENGTH, EVENT_TITLE_MAX_LENGTH, EVENT_SUBTITLE_MAX_LENGTH, EVENT_TYPE_MAX_LENGTH, MEMORY_CREATE_DEDUP_TTL_MS, EVENT_CREATE_DEDUP_TTL_MS, memoryCreateInFlight, memoryCreateRecent, eventCreateInFlight, eventCreateRecent, fireAndForget, isPendingBindingConflict, isLikelySupabaseNetworkError, pickRandomRotation, normalizeMemoryRotation, normalizeRequiredText, normalizeOptionalText, normalizeDateOnlyString, parseStrictDateOnlyString, parseOptionalStrictDate, buildMemoryCreateDedupKey, pruneRecentMemoryCreateMap, buildEventCreateDedupKey, pruneRecentEventCreateMap, computeYearStats, mapWithConcurrency, parsePaginationQuery, buildPaginationMeta, buildPaginationMetaWithoutCount, buildSharedUserIds, loadUserMapByIds, loadMemoriesByUsers, loadYearStatsByUsers, loadEventsByUsers, PERIOD_FLOW_LEVELS, PERIOD_MOOD_CANONICAL, FOCUS_TIMER_MODES, FOCUS_TIMER_DEFAULT_INITIAL_SECONDS, FOCUS_TIMER_MIN_INITIAL_SECONDS, FOCUS_TIMER_MAX_INITIAL_SECONDS, FOCUS_TIMER_MAX_CURRENT_SECONDS, clampNonNegativeInt, toDateOnly, normalizePeriodMood, mapFocusStats, mapFocusTimerState, computeFocusTimerCurrentSeconds, ensureFocusStatsRow, ensureFocusTimerStateRow, mapPeriodAuthor, mapPeriodEntry, cleanupUploadedImages, mapMemoryForResponse, mapMemoriesForResponse, createBindingRequest, loadLatestPendingByRequester, loadLatestPendingByTarget, expireStalePendingBindingsForPair, getConnectPendingState, expirePendingBindingsForRequester, expirePendingBindingsForTarget, applyBindingAcceptance, loadFuzzyHealthFlags, DIARY_CONTENT_MAX_LENGTH, mapDiaryEntry, WISH_TITLE_MAX_LENGTH, WISH_LINK_MAX_LENGTH, mapWish, VALID_MOODS, MOOD_NOTE_MAX_LENGTH, mapDailyMood, THUMBKISS_WINDOW_SECONDS, mapThumbkissSession, unsubscribeHandler } = __services;
 
 const router = Router();
+
+const NOTIFICATION_TITLE_MAX_LENGTH = 120;
+const NOTIFICATION_MESSAGE_MAX_LENGTH = 500;
 
 router.get(
   '/notifications',
@@ -69,12 +71,24 @@ router.post(
     }
     const notificationType = type === 'interaction' ? 'interaction' : 'system';
 
+    const normalizedTitle = String(title).trim();
+    const normalizedMessage = String(message).trim();
+    if (!normalizedTitle || !normalizedMessage) {
+      throw buildHttpError(400, 'title 和 message 不能为空白');
+    }
+    if (normalizedTitle.length > NOTIFICATION_TITLE_MAX_LENGTH) {
+      throw buildHttpError(400, `title 过长（≤${NOTIFICATION_TITLE_MAX_LENGTH} 字符）`);
+    }
+    if (normalizedMessage.length > NOTIFICATION_MESSAGE_MAX_LENGTH) {
+      throw buildHttpError(400, `message 过长（≤${NOTIFICATION_MESSAGE_MAX_LENGTH} 字符）`);
+    }
+
     const { data, error } = await supabase
       .from('notifications')
       .insert({
         user_id: req.userId,
-        title: String(title).trim(),
-        message: String(message).trim(),
+        title: normalizedTitle,
+        message: normalizedMessage,
         type: notificationType,
       })
       .select('*')

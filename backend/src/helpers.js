@@ -74,6 +74,20 @@ export const generateInviteCode = () => {
 export const generateVerificationCode = () => String(crypto.randomInt(100000, 1000000));
 export const hashValue = (value) => crypto.createHash('sha256').update(String(value)).digest('hex');
 export const nowIso = () => new Date().toISOString();
+/**
+ * Today in the couple's timezone, not the server's.
+ *
+ * `new Date().toISOString().slice(0, 10)` is UTC: a user in China opening the
+ * app at 07:00 would be filing a mood for yesterday. Every "today" decision on
+ * the server must go through this.
+ */
+export const todayInShanghai = () =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
 export const addMinutesIso = (minutes) => new Date(Date.now() + minutes * 60 * 1000).toISOString();
 export const addHoursIso = (hours) => new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
 

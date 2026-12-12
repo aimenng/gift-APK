@@ -17,6 +17,8 @@ interface FetchOptions {
   force?: boolean;
 }
 
+let cacheRevision = 0;
+
 const CACHE_TTL_MS = 20 * 1000;
 
 let cacheUserId = '';
@@ -47,17 +49,28 @@ export const fetchFocusTimerState = async ({
     return inFlightPromise;
   }
 
-  cacheUserId = userId;
+  if (cacheUserId !== userId) {
+    cacheUserId = userId;
+    cachedState = null;
+    cachedAt = 0;
+  }
   inFlightUserId = userId;
 
+  const revision = ++cacheRevision;
   const request = apiGet<FocusTimerStateResponse>('/focus/timer-state')
     .then((result) => {
+      if (revision !== cacheRevision) throw new DOMException('缓存已失效', 'AbortError');
       const next = normalizeFocusTimerState(result.timerState || DEFAULT_FOCUS_TIMER_STATE);
       cachedState = next;
       cachedAt = Date.now();
       return next;
     })
     .catch((error) => {
+      // A superseded read (the user started or changed the timer while this
+      // request was pending) must not surface its AbortError as a load failure:
+      // Focus.tsx would reset the just-updated timer to its default when it
+      // captured no initial cache. Serve this user's current cached state
+      // instead; aborts from logout or an account switch still rethrow.
       if (cacheUserId === userId && cachedState) {
         return cachedState;
       }
@@ -79,8 +92,10 @@ export const persistFocusTimerState = async (
   nextState: CloudFocusTimerState
 ): Promise<CloudFocusTimerState> => {
   if (!userId) return DEFAULT_FOCUS_TIMER_STATE;
+  const revision = ++cacheRevision;
   const payload = normalizeFocusTimerState(nextState);
   const result = await apiPatch<FocusTimerStateResponse>('/focus/timer-state', payload);
+  if (revision !== cacheRevision) throw new DOMException('缓存已失效', 'AbortError');
   const normalized = normalizeFocusTimerState(result.timerState || payload);
   cacheUserId = userId;
   cachedState = normalized;
@@ -102,12 +117,14 @@ export const updateFocusTimerStateCache = (
   state: CloudFocusTimerState | null | undefined
 ) => {
   if (!userId || !state) return;
+  cacheRevision += 1;
   cacheUserId = userId;
   cachedState = normalizeFocusTimerState(state);
   cachedAt = Date.now();
 };
 
 export const clearFocusTimerStateCache = () => {
+  cacheRevision += 1;
   cacheUserId = '';
   cachedState = null;
   cachedAt = 0;

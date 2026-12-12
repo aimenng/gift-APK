@@ -93,7 +93,14 @@ export const normalizeMemoryRotation = (rotation) => {
 };
 
 export const normalizeRequiredText = (value, fieldName, maxLength) => {
-  const normalized = String(value || '').trim();
+  if (value === undefined || value === null) {
+    throw buildHttpError(400, `${fieldName} 为必填项`);
+  }
+  // 数字/对象/数组一律拒掉：String({a:1}) 会变成 "[object Object]" 落库。
+  if (typeof value !== 'string') {
+    throw buildHttpError(400, `${fieldName} 必须是字符串`);
+  }
+  const normalized = value.trim();
   if (!normalized) {
     throw buildHttpError(400, `${fieldName} 为必填项`);
   }
@@ -104,7 +111,11 @@ export const normalizeRequiredText = (value, fieldName, maxLength) => {
 };
 
 export const normalizeOptionalText = (value, fieldName, maxLength) => {
-  const normalized = String(value || '').trim();
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'string') {
+    throw buildHttpError(400, `${fieldName} 必须是字符串`);
+  }
+  const normalized = value.trim();
   if (!normalized) return '';
   if (normalized.length > maxLength) {
     throw buildHttpError(400, `${fieldName} 长度不能超过 ${maxLength} 个字符`);
@@ -142,7 +153,14 @@ export const normalizeDateOnlyString = (value) => {
  * 走这里，解析不出来就干净地回 400。
  */
 export const parseStrictDateOnlyString = (value) => {
-  const normalized = normalizeDateOnlyString(value);
+  const raw = String(value ?? '').trim();
+  // 形状先卡死。normalizeDateOnlyString 的正则是前缀匹配（结尾没有 $），
+  // "2026-12-22T00:00:00Z" 会被它悄悄截成 "2026-12-22"，后面那两道校验全都
+  // 拦不住——调用方按契约只该传 YYYY-MM-DD，尾部带时间戳说明客户端把别的字段
+  // 写进来了，静默截断等于把错误参数当合法输入收下，还让"库里存的值"和
+  // "请求里写的值"对不上。允许的宽松度只有分隔符和补零：2026/1/2 仍然合法。
+  if (!/^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(raw)) return '';
+  const normalized = normalizeDateOnlyString(raw);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) return '';
   const parsed = new Date(`${normalized}T00:00:00.000Z`);
   if (Number.isNaN(parsed.getTime())) return '';
@@ -366,6 +384,80 @@ export const loadEventsByUsers = async (userIds) => {
     .from('events')
     .select('*')
     .in('user_id', ids)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data || [];
+};
+
+// ─── 2.0: couple-scoped reads ───────────────────────────────────────────────
+// The user_id variants above stitch the pair at read time and are what 1.0
+// did; they stay until every route is converted. New code reads by couple_id,
+// which is the tenant boundary the migration established. Both return the same
+// rows once the migration has backfilled couple_id, so converting a route is
+// a pure refactor and not a behaviour change — keep the ordering identical
+// (created_at desc, id desc) for that reason.
+export const loadMemoriesByCouple = async (coupleId, pagination, options = {}) => {
+  const includeCount = options.includeCount !== false;
+  if (!coupleId) {
+    return {
+      rows: [],
+      pagination: buildPaginationMeta(1, config.memoryPageDefaultLimit, 0),
+    };
+  }
+
+  if (pagination?.enabled) {
+    const query = (includeCount
+      ? supabase.from('memories').select('*', { count: 'exact' })
+      : supabase.from('memories').select('*'))
+      .eq('couple_id', coupleId)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(pagination.from, pagination.to);
+    const { data, error, count } = await query;
+    if (error) throw error;
+    const rows = data || [];
+    const paginationMeta = includeCount
+      ? buildPaginationMeta(pagination.page, pagination.limit, count ?? rows.length)
+      : buildPaginationMetaWithoutCount(pagination.page, pagination.limit, rows.length);
+    return {
+      rows,
+      pagination: paginationMeta,
+    };
+  }
+
+  const { data, error } = await supabase
+    .from('memories')
+    .select('*')
+    .eq('couple_id', coupleId)
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false });
+  if (error) throw error;
+
+  const rows = data || [];
+  return {
+    rows,
+    pagination: buildPaginationMeta(1, rows.length || config.memoryPageDefaultLimit, rows.length),
+  };
+};
+
+export const loadYearStatsByCouple = async (coupleId) => {
+  if (!coupleId) return [];
+  const { data, error } = await supabase
+    .from('memories')
+    .select('id,date')
+    .eq('couple_id', coupleId)
+    .order('date', { ascending: false })
+    .order('id', { ascending: false });
+  if (error) throw error;
+  return computeYearStats(data || []);
+};
+
+export const loadEventsByCouple = async (coupleId) => {
+  if (!coupleId) return [];
+  const { data, error } = await supabase
+    .from('events')
+    .select('*')
+    .eq('couple_id', coupleId)
     .order('created_at', { ascending: false });
   if (error) throw error;
   return data || [];
@@ -671,121 +763,10 @@ export const expirePendingBindingsForTarget = async (targetUserId) => {
   if (error) throw error;
 };
 
-export const applyBindingAcceptance = async (bindRequest) => {
-  const [requester, target] = await Promise.all([
-    getUserById(bindRequest.requester_user_id),
-    getUserById(bindRequest.target_user_id),
-  ]);
-
-  if (!requester || !target) {
-    await supabase.from('binding_requests').update({ status: 'expired' }).eq('id', bindRequest.id);
-    throw buildHttpError(404, '用户不存在');
-  }
-
-  if (
-    requester.partner_id ||
-    requester.bound_invitation_code ||
-    target.partner_id ||
-    target.bound_invitation_code
-  ) {
-    await supabase.from('binding_requests').update({ status: 'rejected' }).eq('id', bindRequest.id);
-    throw buildHttpError(409, '至少有一个账号已绑定');
-  }
-
-  const rollbackPairBinding = async () => {
-    const { error: rollbackError } = await supabase
-      .from('users')
-      .update({
-        partner_id: null,
-        bound_invitation_code: null,
-      })
-      .in('id', [requester.id, target.id]);
-    if (rollbackError) {
-      console.error('[binding-accept-rollback] failed to rollback paired users', rollbackError?.message || rollbackError);
-    }
-  };
-
-  const { data: requesterUpdated, error: requesterUpdateError } = await supabase
-    .from('users')
-    .update({
-      partner_id: target.id,
-      bound_invitation_code: target.invitation_code,
-    })
-    .eq('id', requester.id)
-    .is('partner_id', null)
-    .is('bound_invitation_code', null)
-    .select('*')
-    .maybeSingle();
-  if (requesterUpdateError) throw requesterUpdateError;
-  if (!requesterUpdated) {
-    await supabase.from('binding_requests').update({ status: 'rejected' }).eq('id', bindRequest.id);
-    throw buildHttpError(409, '至少有一个账号已绑定');
-  }
-
-  const { data: targetUpdated, error: targetUpdateError } = await supabase
-    .from('users')
-    .update({
-      partner_id: requester.id,
-      bound_invitation_code: requester.invitation_code,
-    })
-    .eq('id', target.id)
-    .is('partner_id', null)
-    .is('bound_invitation_code', null)
-    .select('*')
-    .maybeSingle();
-  if (targetUpdateError) {
-    await rollbackPairBinding();
-    throw targetUpdateError;
-  }
-  if (!targetUpdated) {
-    await rollbackPairBinding();
-    await supabase.from('binding_requests').update({ status: 'rejected' }).eq('id', bindRequest.id);
-    throw buildHttpError(409, '至少有一个账号已绑定');
-  }
-
-  const { error: bindingUpdateError } = await supabase
-    .from('binding_requests')
-    .update({ status: 'accepted', confirmed_at: nowIso() })
-    .eq('id', bindRequest.id);
-  if (bindingUpdateError) {
-    await rollbackPairBinding();
-    throw bindingUpdateError;
-  }
-
-  const settingsSyncResults = await Promise.allSettled([
-    syncConnectionSettings(requesterUpdated.id, true),
-    syncConnectionSettings(targetUpdated.id, true),
-  ]);
-  settingsSyncResults.forEach((result, index) => {
-    if (result.status === 'rejected') {
-      const userId = index === 0 ? requesterUpdated.id : targetUpdated.id;
-      console.error(`[binding-settings-sync] user=${userId}`, result.reason?.message || result.reason);
-    }
-  });
-
-  fireAndForget(
-    addNotification(
-      requesterUpdated.id,
-      '绑定已确认',
-      `${targetUpdated.name || targetUpdated.email} 已同意你的绑定请求。`,
-      'interaction'
-    ),
-    'notify-bind-requester'
-  );
-  fireAndForget(
-    addNotification(
-      targetUpdated.id,
-      '绑定成功',
-      `你已与 ${requesterUpdated.name || requesterUpdated.email} 完成绑定。`,
-      'interaction'
-    ),
-    'notify-bind-target'
-  );
-
-  return {
-    requester: requesterUpdated,
-    target: targetUpdated,
-  };
+// Compatibility export while remaining route imports are progressively slimmed.
+export const applyBindingAcceptance = async (request) => {
+  const { respondToBindingRequest } = await import('./bindingLifecycle.js');
+  return respondToBindingRequest(request.id, request.target_user_id, 'accept');
 };
 
 // Privacy: when a partner has fuzzy health mode on, concrete mood / cycle

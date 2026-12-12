@@ -25,22 +25,22 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm"
+      className="v2-modal-backdrop flex items-end justify-center"
       onClick={() => setShowSettings(false)}
     >
       <div
-        className="w-full max-w-md rounded-t-3xl p-6 animate-slide-up-fade transition-colors"
-        style={{ backgroundColor: isSciTheme ? '#1a1a2e' : 'var(--eye-bg-primary)' }}
+        className="w-full max-w-md rounded-t-[var(--r-xl)] p-6 animate-slide-up-fade transition-colors"
+        style={{ backgroundColor: isSciTheme ? '#1a1a2e' : 'var(--paper)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-6">
-          <h3 className="text-lg font-bold" style={{ color: isSciTheme ? '#ffffff' : 'var(--eye-text-primary)' }}>
+          <h3 className="text-lg font-bold" style={{ color: isSciTheme ? '#ffffff' : 'var(--ink)' }}>
             时钟设置
           </h3>
           <button
             onClick={() => setShowSettings(false)}
             className="p-2 rounded-full hover:bg-white/10 transition-colors"
-            style={{ color: isSciTheme ? 'rgba(255,255,255,0.7)' : 'var(--eye-text-secondary)' }}
+            style={{ color: isSciTheme ? 'rgba(255,255,255,0.7)' : 'var(--ink-2)' }}
           >
             <X className="w-5 h-5" />
           </button>
@@ -50,14 +50,14 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           <div className="flex items-center gap-2 mb-3">
             <Palette
               className="w-4 h-4"
-              style={{ color: isSciTheme ? 'rgba(255,255,255,0.7)' : 'var(--eye-text-secondary)' }}
+              style={{ color: isSciTheme ? 'rgba(255,255,255,0.7)' : 'var(--ink-2)' }}
             />
-            <span className="text-sm font-medium" style={{ color: isSciTheme ? '#ffffff' : 'var(--eye-text-primary)' }}>
+            <span className="text-sm font-medium" style={{ color: isSciTheme ? '#ffffff' : 'var(--ink)' }}>
               主题配色
             </span>
           </div>
 
-          <p className="text-xs mb-2" style={{ color: isSciTheme ? 'rgba(255,255,255,0.5)' : 'var(--eye-text-secondary)' }}>
+          <p className="text-xs mb-2" style={{ color: isSciTheme ? 'rgba(255,255,255,0.5)' : 'var(--ink-2)' }}>
             柔和色调
           </p>
           <div className="grid grid-cols-5 gap-2 mb-4">
@@ -70,7 +70,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 }`}
               >
                 <div
-                  className={`w-full aspect-square rounded-xl ${theme.bg} transition-all ${
+                  className={`w-full aspect-square rounded-[var(--r-sm)] ${theme.bg} transition-all ${
                     colorTheme.id === theme.id ? 'ring-2 ring-white ring-offset-2 ring-offset-black/20 shadow-lg' : ''
                   }`}
                 >
@@ -80,7 +80,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 </div>
                 <span
                   className={`text-[10px] font-medium ${colorTheme.id === theme.id ? 'opacity-100' : 'opacity-60'}`}
-                  style={{ color: isSciTheme ? '#ffffff' : 'var(--eye-text-primary)' }}
+                  style={{ color: isSciTheme ? '#ffffff' : 'var(--ink)' }}
                 >
                   {theme.name}
                 </span>
@@ -88,11 +88,11 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             ))}
           </div>
 
-          <p className="text-xs mb-2" style={{ color: isSciTheme ? 'rgba(255,255,255,0.5)' : 'var(--eye-text-secondary)' }}>
+          <p className="text-xs mb-2" style={{ color: isSciTheme ? 'rgba(255,255,255,0.5)' : 'var(--ink-2)' }}>
             科幻霓虹
           </p>
-          <div className="grid grid-cols-4 gap-3">
-            {COLOR_THEMES.slice(5).map((theme) => (
+          <div className="grid grid-cols-3 gap-3">
+            {COLOR_THEMES.slice(5, 8).map((theme) => (
               <button
                 key={theme.id}
                 onClick={() => setColorTheme(theme)}
@@ -101,7 +101,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 }`}
               >
                 <div
-                  className={`w-full aspect-square rounded-xl ${theme.bg} ${theme.glow} transition-all ${
+                  className={`w-full aspect-square rounded-[var(--r-sm)] ${theme.bg} ${theme.glow} transition-all ${
                     colorTheme.id === theme.id ? 'ring-2 ring-white ring-offset-2 ring-offset-black/20 shadow-lg' : ''
                   }`}
                 >
@@ -111,7 +111,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 </div>
                 <span
                   className={`text-[10px] font-medium ${colorTheme.id === theme.id ? 'opacity-100' : 'opacity-60'}`}
-                  style={{ color: isSciTheme ? '#ffffff' : 'var(--eye-text-primary)' }}
+                  style={{ color: isSciTheme ? '#ffffff' : 'var(--ink)' }}
                 >
                   {theme.name}
                 </span>
@@ -124,9 +124,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           <div className="flex items-center gap-2 mb-3">
             <Clock
               className="w-4 h-4"
-              style={{ color: isSciTheme ? 'rgba(255,255,255,0.7)' : 'var(--eye-text-secondary)' }}
+              style={{ color: isSciTheme ? 'rgba(255,255,255,0.7)' : 'var(--ink-2)' }}
             />
-            <span className="text-sm font-medium" style={{ color: isSciTheme ? '#ffffff' : 'var(--eye-text-primary)' }}>
+            <span className="text-sm font-medium" style={{ color: isSciTheme ? '#ffffff' : 'var(--ink)' }}>
               时钟样式
             </span>
           </div>
@@ -137,14 +137,14 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 <button
                   key={style.id}
                   onClick={() => setClockStyle(style.id)}
-                  className={`flex-1 flex flex-col items-center gap-2 p-3 rounded-xl transition-all ${
+                  className={`flex-1 flex flex-col items-center gap-2 p-3 rounded-[var(--r-sm)] transition-all ${
                     clockStyle === style.id ? `${colorTheme.bg} text-white ${isSciTheme ? colorTheme.glow : ''}` : ''
                   }`}
                   style={
                     clockStyle !== style.id
                       ? {
-                          backgroundColor: isSciTheme ? 'rgba(255,255,255,0.1)' : 'var(--eye-bg-secondary)',
-                          color: isSciTheme ? 'rgba(255,255,255,0.7)' : 'var(--eye-text-secondary)',
+                          backgroundColor: isSciTheme ? 'rgba(255,255,255,0.1)' : 'var(--paper-2)',
+                          color: isSciTheme ? 'rgba(255,255,255,0.7)' : 'var(--ink-2)',
                         }
                       : {}
                   }
@@ -159,7 +159,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
         <button
           onClick={() => setShowSettings(false)}
-          className={`w-full h-12 rounded-xl ${colorTheme.bg} text-white font-bold text-lg shadow-lg active:scale-95 transition-all ${
+          className={`w-full h-12 rounded-[var(--r-sm)] ${colorTheme.bg} text-white font-bold text-lg shadow-lg active:scale-95 transition-all ${
             isSciTheme ? colorTheme.glow : ''
           }`}
         >

@@ -42,6 +42,7 @@ export const mapMemory = (row, authorRow = null) => ({
   title: row.title,
   date: row.date,
   image: row.image,
+  imageBlur: row.image_blur || '',
   rotation: row.rotation || '',
   userId: row.user_id || '',
   author: mapAuthor(authorRow),

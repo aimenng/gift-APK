@@ -16,6 +16,9 @@ import wishesRouter from './app/wishes.js';
 import moodRouter from './app/mood.js';
 import thumbkissRouter from './app/thumbkiss.js';
 import pushRouter from './app/push.js';
+import changesRouter from './app/changes.js';
+import capsulesRouter from './app/capsules.js';
+import presenceRouter from './app/presence.js';
 
 const router = Router();
 router.use(bindingsRouter);
@@ -31,5 +34,8 @@ router.use(wishesRouter);
 router.use(moodRouter);
 router.use(thumbkissRouter);
 router.use(pushRouter);
+router.use(changesRouter);
+router.use(capsulesRouter);
+router.use(presenceRouter);
 
 export default router;

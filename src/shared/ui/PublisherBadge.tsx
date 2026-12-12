@@ -35,12 +35,13 @@ export const PublisherBadge: React.FC<PublisherBadgeProps> = ({
 }) => {
   const token = getGenderToken(gender);
   const shellClass = isOwn
-    ? 'border-primary/40 bg-primary/5 text-[var(--eye-text-primary)]'
-    : 'border-sky-200/70 bg-sky-50/70 text-[var(--eye-text-primary)] dark:border-sky-800/50 dark:bg-sky-900/20';
+    ? 'border-primary/40 bg-primary/5'
+    : 'border-sky-200/70 bg-sky-50/70 dark:border-sky-800/50 dark:bg-sky-900/20';
 
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold shrink-0 ${shellClass} ${className}`}
+      style={{ color: 'var(--ink)' }}
       title={name || tag}
     >
       <span className="relative inline-flex h-4 w-4 items-center justify-center">

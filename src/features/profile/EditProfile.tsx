@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { motion, MotionConfig } from 'framer-motion';
 import { ArrowLeft, Camera, Check, Loader2, Save, User as UserIcon } from 'lucide-react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { IMAGES } from '@/shared/constants';
 import { useToast } from '@/shared/ui/Toast';
 import { buildAvatarDataUrl, validateAvatarSourceFile } from '@/shared/utils/avatarUpload';
+import { enter } from '@/design/motion';
 
 interface EditProfilePageProps {
   onBack: () => void;
@@ -111,123 +113,132 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({ onBack }) => {
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-[var(--eye-bg-primary)] px-4 pt-safe-top animate-fade-in-up">
-      <div className="flex items-center gap-4 py-4 mb-4">
-        <button
-          onClick={onBack}
-          className="p-2 rounded-full hover:bg-[var(--eye-bg-secondary)] transition-colors text-[var(--eye-text-primary)]"
-        >
-          <ArrowLeft className="w-6 h-6" />
-        </button>
-        <h1 className="text-xl font-bold text-[var(--eye-text-primary)] flex-1 text-center pr-10">编辑资料</h1>
-      </div>
+    <MotionConfig reducedMotion="user">
+      <motion.div
+        variants={enter}
+        initial="hidden"
+        animate="visible"
+        className="v2-page flex h-full min-h-full w-full flex-col pt-safe-top"
+      >
+        <header className="v2-page-header">
+          <button onClick={onBack} className="v2-icon-btn">
+            <ArrowLeft className="size-5" strokeWidth={1.75} />
+          </button>
+          <h1 className="v2-title flex-1 text-center">编辑资料</h1>
+          <span className="w-10" aria-hidden="true" />
+        </header>
 
-      <div className="flex-1 overflow-y-auto hide-scrollbar pb-20">
-        <div className="flex flex-col items-center mb-8">
-          <div className="relative mb-6 group cursor-pointer">
-            <div
-              className="w-32 h-32 rounded-full border-4 border-[var(--eye-bg-secondary)] shadow-lg bg-gray-200 bg-cover bg-center"
-              style={{ backgroundImage: `url('${avatarPreview}')` }}
-            />
-            {isProcessingAvatar && (
-              <div className="absolute inset-0 rounded-full bg-black/35 text-white flex items-center justify-center">
-                <Loader2 className="w-6 h-6 animate-spin" />
-              </div>
-            )}
-            <label className="absolute bottom-0 right-0 p-2.5 bg-primary text-white rounded-full shadow-lg cursor-pointer hover:bg-[#7a8a4b] active:scale-95 transition-all">
-              <Camera className="w-5 h-5" />
-              <input type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
-            </label>
-          </div>
-
-          <p className="text-xs text-[var(--eye-text-secondary)] mb-2">
-            自定义上传会自动压缩，保存后将同步到云端
-          </p>
-
-          <div className="relative w-full">
-            <div className="flex gap-3 overflow-x-auto w-full px-2 py-2 hide-scrollbar">
-              {PRESET_AVATARS.map((src, index) => (
-                <button
-                  key={index}
-                  onClick={() => setAvatar(src)}
-                  className={`flex-shrink-0 w-12 h-12 rounded-full bg-cover bg-center border-2 transition-all ${
-                    avatar === src
-                      ? 'border-primary ring-2 ring-primary/30 scale-110'
-                      : 'border-transparent hover:scale-105'
-                  }`}
-                  style={{ backgroundImage: `url('${src}')` }}
-                />
-              ))}
-            </div>
-            <div className="absolute right-0 top-0 bottom-0 w-10 bg-gradient-to-l from-[var(--eye-bg-primary)] to-transparent pointer-events-none" />
-          </div>
-        </div>
-
-        <div className="space-y-6 px-2">
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-[var(--eye-text-secondary)] ml-1">昵称</label>
-            <div className="relative">
-              <UserIcon className="absolute left-3 top-3.5 w-5 h-5 text-[var(--eye-text-secondary)]" />
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="你的昵称"
-                maxLength={64}
-                className="w-full h-12 rounded-xl bg-[var(--eye-bg-secondary)] border-2 border-transparent focus:border-primary focus:bg-white dark:focus:bg-black/20 focus:ring-0 pl-10 text-[var(--eye-text-primary)] transition-all"
+        <div className="v2-page-body hide-scrollbar flex-1 overflow-y-auto">
+          <div className="mb-8 flex flex-col items-center">
+            <div className="relative mb-6">
+              <div
+                className="v2-avatar size-32"
+                style={{
+                  backgroundImage: `url('${avatarPreview}')`,
+                  boxShadow: '0 0 0 2px var(--paper-2), var(--shadow-card)',
+                }}
               />
+              {isProcessingAvatar && (
+                <div className="absolute inset-0 flex items-center justify-center rounded-[var(--r-full)] bg-black/35 text-white">
+                  <Loader2 className="size-6 animate-spin" />
+                </div>
+              )}
+              <label
+                className="absolute bottom-0 right-0 flex size-10 cursor-pointer items-center justify-center rounded-[var(--r-full)] text-white"
+                style={{ background: 'var(--sage-500)', boxShadow: 'var(--shadow-card)' }}
+              >
+                <Camera className="size-5" strokeWidth={1.75} />
+                <input type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
+              </label>
+            </div>
+
+            <p className="v2-caption mb-2">自定义上传会自动压缩，保存后将同步到云端</p>
+
+            <div className="relative w-full">
+              <div className="hide-scrollbar flex w-full gap-3 overflow-x-auto px-2 py-2">
+                {PRESET_AVATARS.map((src, index) => (
+                  <button
+                    key={index}
+                    onClick={() => setAvatar(src)}
+                    className="v2-avatar size-12 flex-shrink-0"
+                    style={{
+                      backgroundImage: `url('${src}')`,
+                      boxShadow:
+                        avatar === src
+                          ? '0 0 0 2px var(--paper), 0 0 0 4px var(--sage-500)'
+                          : undefined,
+                    }}
+                  />
+                ))}
+              </div>
+              <div className="pointer-events-none absolute bottom-0 right-0 top-0 w-10 bg-gradient-to-l from-[var(--paper)] to-transparent" />
             </div>
           </div>
 
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-[var(--eye-text-secondary)] ml-1">性别（影响默认头像）</label>
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                onClick={() => setGender('male')}
-                className={`h-12 rounded-xl border-2 flex items-center justify-center gap-2 transition-all ${
-                  gender === 'male'
-                    ? 'border-primary bg-primary/10 text-primary font-bold'
-                    : 'border-[var(--eye-border)] bg-[var(--eye-bg-secondary)] text-[var(--eye-text-secondary)] hover:bg-black/5 dark:hover:bg-white/5'
-                }`}
-              >
-                <span>男生</span>
-                {gender === 'male' && <Check className="w-4 h-4" />}
-              </button>
-              <button
-                onClick={() => setGender('female')}
-                className={`h-12 rounded-xl border-2 flex items-center justify-center gap-2 transition-all ${
-                  gender === 'female'
-                    ? 'border-primary bg-primary/10 text-primary font-bold'
-                    : 'border-[var(--eye-border)] bg-[var(--eye-bg-secondary)] text-[var(--eye-text-secondary)] hover:bg-black/5 dark:hover:bg-white/5'
-                }`}
-              >
-                <span>女生</span>
-                {gender === 'female' && <Check className="w-4 h-4" />}
-              </button>
+          <div className="flex flex-col gap-6 px-2">
+            <div className="flex flex-col gap-2">
+              <label className="v2-caption">昵称</label>
+              <div className="relative">
+                <UserIcon
+                  className="absolute left-3 top-3.5 size-5 text-[var(--ink-3)]"
+                  strokeWidth={1.75}
+                />
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="你的昵称"
+                  maxLength={64}
+                  className="v2-input !pl-10"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label className="v2-caption">性别（影响默认头像）</label>
+              <div className="v2-segmented">
+                <button
+                  onClick={() => setGender('male')}
+                  className={`v2-segmented-item flex items-center justify-center gap-2 ${
+                    gender === 'male' ? 'is-active' : ''
+                  }`}
+                >
+                  <span>男生</span>
+                  {gender === 'male' && <Check className="size-4" strokeWidth={1.75} />}
+                </button>
+                <button
+                  onClick={() => setGender('female')}
+                  className={`v2-segmented-item flex items-center justify-center gap-2 ${
+                    gender === 'female' ? 'is-active' : ''
+                  }`}
+                >
+                  <span>女生</span>
+                  {gender === 'female' && <Check className="size-4" strokeWidth={1.75} />}
+                </button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      <div className="pb-8 pt-4">
-        <button
-          onClick={handleSave}
-          disabled={isSaving || isProcessingAvatar || !hasChanges}
-          className="w-full h-12 rounded-xl bg-primary text-white font-bold text-lg shadow-lg active:scale-[0.98] transition-all hover:bg-[#7a8a4b] disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-        >
-          {isSaving ? (
-            '保存中...'
-          ) : isProcessingAvatar ? (
-            '头像处理中...'
-          ) : (
-            <>
-              <Save className="w-5 h-5" />
-              保存资料
-            </>
-          )}
-        </button>
-      </div>
-    </div>
+        <div className="px-[var(--page-gutter)] pb-8 pt-4">
+          <button
+            onClick={handleSave}
+            disabled={isSaving || isProcessingAvatar || !hasChanges}
+            className="v2-btn v2-btn-primary w-full"
+          >
+            {isSaving ? (
+              '保存中...'
+            ) : isProcessingAvatar ? (
+              '头像处理中...'
+            ) : (
+              <>
+                <Save className="size-5" strokeWidth={1.75} />
+                保存资料
+              </>
+            )}
+          </button>
+        </div>
+      </motion.div>
+    </MotionConfig>
   );
 };
-

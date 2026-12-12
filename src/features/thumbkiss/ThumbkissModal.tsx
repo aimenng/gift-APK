@@ -1,5 +1,7 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { Heart, X, Loader2, Check, UserCheck } from 'lucide-react';
+import { Heart, X, Loader2, Check, UserCheck, HandHeart } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { breathe, DURATION, SPRING } from '@/design/motion';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiGet, apiPost } from '@/shared/utils/apiClient';
 import { useToast } from '@/shared/ui/Toast';
@@ -10,8 +12,13 @@ interface ThumbkissModalProps {
   onClose: () => void;
 }
 
-/** UI phases. DB statuses are pending / connected / completed / expired. */
-type Phase = 'idle' | 'waiting' | 'connecting' | 'completed' | 'expired';
+/**
+ * UI phases. DB statuses are pending / connected / completed / expired.
+ * 没有 'waiting'：服务端在 initiate 的响应里就直接返回 session，applySession 把
+ * pending 映射成 'connecting'，所以「正在等待对方进入…」那一档从来进不去。
+ * 留着它等于三段永不渲染的 JSX + 一个只在类型里存在的成员，一并删掉。
+ */
+type Phase = 'idle' | 'connecting' | 'completed' | 'expired';
 
 const vibrateSuccess = () => {
   try {
@@ -182,8 +189,6 @@ export const ThumbkissModal: React.FC<ThumbkissModalProps> = ({ isOpen, onClose 
   const hint =
     phase === 'idle'
       ? '同时按下拇指，感受彼此的心跳'
-      : phase === 'waiting'
-      ? '正在等待对方进入...'
       : phase === 'connecting'
       ? partnerPressed && !myPressed
         ? '对方已按下，快！'
@@ -196,130 +201,143 @@ export const ThumbkissModal: React.FC<ThumbkissModalProps> = ({ isOpen, onClose 
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-md animate-fade-in"
+      className="v2-modal-backdrop"
       onClick={phase === 'completed' || phase === 'expired' ? onClose : undefined}
     >
       <div
-        className="relative flex flex-col items-center justify-center w-full max-w-sm mx-auto px-6 py-10"
+        className="v2-modal v2-page"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="拇指之吻"
       >
-        <button
-          onClick={onClose}
-          className="absolute top-0 right-0 p-2 rounded-full hover:bg-white/10 text-white/60"
-          aria-label="关闭"
-        >
-          <X className="w-5 h-5" />
-        </button>
+        <div className="v2-modal-handle" aria-hidden />
 
-        <h2 className="text-xl font-bold text-white mb-2">拇指之吻</h2>
-        <p className="text-sm text-white/60 mb-10 text-center min-h-[20px]">{hint}</p>
+        <header className="v2-modal-header">
+          <div className="flex min-w-0 items-center gap-2">
+            <HandHeart className="size-5 shrink-0 text-[var(--rose)]" strokeWidth={1.75} aria-hidden />
+            <h2 className="v2-title truncate">拇指之吻</h2>
+          </div>
+          <button type="button" onClick={onClose} className="v2-icon-btn" aria-label="关闭">
+            <X className="size-5" />
+          </button>
+        </header>
 
-        <div className="relative flex items-center justify-center mb-10" style={{ minHeight: 176 }}>
-          {/* Ping halo while connected */}
-          {phase === 'connecting' && (
-            <>
-              <span className="absolute w-40 h-40 rounded-full bg-primary/20 animate-ping" />
-              <span className="absolute w-32 h-32 rounded-full bg-primary/10" />
-            </>
-          )}
+        <div className="v2-modal-body flex flex-col items-center">
+          <p className="v2-caption mb-8 min-h-[20px] text-center">{hint}</p>
 
-          {phase === 'idle' && (
-            <button
-              onClick={handleInitiate}
-              disabled={busy || !partner?.id}
-              className="flex items-center justify-center w-28 h-28 rounded-full bg-primary/20 border-2 border-primary/40 active:scale-95 transition-all disabled:opacity-40"
-            >
-              {busy ? (
-                <Loader2 className="w-10 h-10 text-primary animate-spin" />
-              ) : (
-                <Heart className="w-14 h-14 text-primary" />
-              )}
-            </button>
-          )}
-
-          {phase === 'waiting' && (
-            <div className="flex items-center justify-center w-28 h-28 rounded-full bg-white/10 border-2 border-white/20">
-              <Loader2 className="w-10 h-10 text-white/70 animate-spin" />
-            </div>
-          )}
-
-          {phase === 'connecting' && (
-            <button
-              onClick={handlePress}
-              disabled={!canInteract}
-              className={`relative flex items-center justify-center w-32 h-32 rounded-full transition-all duration-300 ${
-                myPressed
-                  ? 'bg-primary scale-110 shadow-[0_0_40px_rgba(255,105,140,0.6)]'
-                  : partnerPressed
-                  ? 'bg-primary/40 border-2 border-primary animate-pulse'
-                  : 'bg-primary/20 border-2 border-primary/50'
-              }`}
-            >
-              <Heart
-                className={`w-16 h-16 transition-all ${myPressed ? 'text-white' : 'text-primary'}`}
-                fill={myPressed ? 'currentColor' : 'none'}
+          <div className="relative mb-8 flex items-center justify-center" style={{ minHeight: 176 }}>
+            {/* Halo while connected */}
+            {phase === 'connecting' && (
+              <motion.span
+                aria-hidden
+                className="absolute size-40 rounded-full"
+                style={{ background: 'var(--rose-soft)' }}
+                {...breathe}
               />
-            </button>
-          )}
+            )}
 
-          {phase === 'completed' && (
-            <div className="flex items-center justify-center w-32 h-32 rounded-full bg-gradient-to-br from-primary to-pink-400 animate-bounce shadow-[0_0_60px_rgba(255,105,140,0.7)]">
-              <Heart className="w-16 h-16 text-white" fill="currentColor" />
+            {phase === 'idle' && (
+              <button
+                type="button"
+                onClick={handleInitiate}
+                disabled={busy || !partner?.id}
+                className="flex size-28 items-center justify-center rounded-full bg-[var(--rose-soft)] text-[var(--rose)] transition-transform active:scale-95 disabled:opacity-40"
+              >
+                {busy ? (
+                  <Loader2 className="size-10 animate-spin" />
+                ) : (
+                  <Heart className="size-14" />
+                )}
+              </button>
+            )}
+
+            {phase === 'connecting' && (
+              <motion.button
+                type="button"
+                onClick={handlePress}
+                disabled={!canInteract}
+                animate={{ opacity: partnerPressed && !myPressed ? [0.55, 1, 0.55] : 1 }}
+                transition={
+                  partnerPressed && !myPressed ? breathe.transition : { duration: DURATION.exit }
+                }
+                className={`relative flex size-32 items-center justify-center rounded-full transition-transform duration-300 ${
+                  myPressed
+                    ? 'scale-110 bg-[var(--rose)] text-white'
+                    : 'border-2 border-[var(--rose)] bg-[var(--rose-soft)] text-[var(--rose)]'
+                }`}
+                style={
+                  myPressed
+                    ? { boxShadow: '0 0 40px color-mix(in srgb, var(--rose) 55%, transparent)' }
+                    : undefined
+                }
+              >
+                <Heart className="size-16" fill={myPressed ? 'currentColor' : 'none'} />
+              </motion.button>
+            )}
+
+            {phase === 'completed' && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={SPRING.pop}
+                className="flex size-32 items-center justify-center rounded-full bg-[var(--rose)] text-white shadow-[var(--shadow-float)]"
+              >
+                <Heart className="size-16" fill="currentColor" />
+              </motion.div>
+            )}
+
+            {phase === 'expired' && (
+              <div className="flex size-28 items-center justify-center rounded-full border-2 border-[var(--hairline)] bg-[var(--paper-3)]">
+                <Heart className="size-14 text-[var(--ink-3)]" />
+              </div>
+            )}
+          </div>
+
+          {/* Status chips */}
+          {phase === 'connecting' && (
+            <div className="mb-6 flex items-center gap-3">
+              <span
+                className="v2-chip"
+                style={
+                  myPressed
+                    ? { background: 'var(--rose)', borderColor: 'transparent', color: '#fff' }
+                    : undefined
+                }
+              >
+                {myPressed ? <Check className="size-3" aria-hidden /> : null}
+                我
+              </span>
+              <span
+                className="v2-chip"
+                style={
+                  partnerPressed
+                    ? { background: 'var(--rose)', borderColor: 'transparent', color: '#fff' }
+                    : undefined
+                }
+              >
+                {partnerPressed ? <UserCheck className="size-3" aria-hidden /> : null}
+                {partner?.name || '对方'}
+              </span>
             </div>
           )}
 
-          {phase === 'expired' && (
-            <div className="flex items-center justify-center w-28 h-28 rounded-full bg-white/10 border-2 border-white/20">
-              <Heart className="w-14 h-14 text-white/30" />
+          {phase === 'idle' && !partner?.id && (
+            <p className="v2-caption text-center">需要先绑定伴侣才能使用</p>
+          )}
+
+          {(phase === 'completed' || phase === 'expired') && (
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={reset}
+                className="v2-btn v2-btn-primary"
+              >
+                {phase === 'completed' ? '再来一次' : '重试'}
+              </button>
             </div>
           )}
         </div>
-
-        {/* Status chips */}
-        {phase === 'connecting' && (
-          <div className="flex items-center gap-3 mb-6">
-            <span
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium ${
-                myPressed ? 'bg-primary text-white' : 'bg-white/10 text-white/50'
-              }`}
-            >
-              {myPressed ? <Check className="w-3 h-3" /> : null}
-              我
-            </span>
-            <span
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium ${
-                partnerPressed ? 'bg-primary text-white' : 'bg-white/10 text-white/50'
-              }`}
-            >
-              {partnerPressed ? <UserCheck className="w-3 h-3" /> : null}
-              {partner?.name || '对方'}
-            </span>
-          </div>
-        )}
-
-        {phase === 'idle' && !partner?.id && (
-          <p className="text-sm text-white/40 text-center">需要先绑定伴侣才能使用</p>
-        )}
-
-        {(phase === 'completed' || phase === 'expired') && (
-          <div className="flex items-center gap-3">
-            <button
-              onClick={reset}
-              className="px-6 py-2.5 rounded-full bg-white/10 text-white font-medium text-sm active:scale-95 transition-all"
-            >
-              {phase === 'completed' ? '再来一次' : '重试'}
-            </button>
-          </div>
-        )}
-
-        {phase === 'waiting' && (
-          <button
-            onClick={reset}
-            className="px-5 py-2 rounded-full bg-white/10 text-white/70 text-xs font-medium active:scale-95 transition-all"
-          >
-            取消
-          </button>
-        )}
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { sleep } from '@/shared/utils/sleep';
-import { getAuthToken } from '@/shared/utils/authToken';
+import { captureAuthSession, isAuthSessionCurrent, onAuthTokenChange } from '@/shared/utils/authToken';
 
 const isNativePlatform =
   typeof window !== 'undefined' && typeof (window as any).Capacitor?.isNativePlatform === 'function'
@@ -56,12 +56,11 @@ export class ApiError extends Error {
   }
 }
 
-const buildHeaders = (hasBody: boolean): HeadersInit => {
-  const token = getAuthToken();
-  return {
-    ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
+const buildHeaders = (hasBody: boolean, token: string | null, extra?: HeadersInit): Headers => {
+  const headers = new Headers(extra);
+  if (hasBody && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
+  return headers;
 };
 
 const isLikelyNetworkError = (error: any): boolean => {
@@ -95,64 +94,62 @@ const extractErrorMessage = (status: number, payload: any): string => {
 };
 
 export const apiRequest = async <T>(path: string, options: RequestInit = {}): Promise<T> => {
-  const hasBody = Boolean(options.body);
+  const session = captureAuthSession();
   const method = String(options.method || 'GET').toUpperCase();
   const retryTimes = RETRYABLE_METHODS.has(method) ? RETRY_TIMES : 0;
   const timeoutMs = RETRYABLE_METHODS.has(method) ? REQUEST_TIMEOUT_MS : WRITE_REQUEST_TIMEOUT_MS;
+  const headers = buildHeaders(Boolean(options.body), session.token, options.headers);
+  const assertCurrent = () => {
+    if (!isAuthSessionCurrent(session) || options.signal?.aborted) {
+      throw new DOMException('请求已取消或登录状态已改变', 'AbortError');
+    }
+  };
 
   for (let attempt = 0; attempt <= retryTimes; attempt += 1) {
+    assertCurrent();
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    let timedOut = false;
+    const cancel = () => controller.abort();
+    options.signal?.addEventListener('abort', cancel, { once: true });
+    const unsubscribe = onAuthTokenChange(() => {
+      if (!isAuthSessionCurrent(session)) cancel();
+    });
+    const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
 
     try {
       const response = await fetch(`${API_BASE_URL}${path}`, {
-        ...options,
-        headers: {
-          ...buildHeaders(hasBody),
-          ...(options.headers || {}),
-        },
-        signal: controller.signal,
+        ...options, headers, cache: 'no-store', signal: controller.signal,
       });
-
       const raw = await response.text();
-      let payload: any = null;
+      // Check after body reading as well: fetch/body parsing can outlive logout.
+      assertCurrent();
+      let payload: unknown = null;
       if (raw) {
-        try {
-          payload = JSON.parse(raw);
-        } catch {
-          payload = { raw };
-        }
+        try { payload = JSON.parse(raw); } catch { payload = { raw }; }
       }
-
-      if (!response.ok) {
-        const message = extractErrorMessage(response.status, payload);
-        throw new ApiError(message, response.status, payload);
-      }
-
+      if (!response.ok) throw new ApiError(extractErrorMessage(response.status, payload), response.status, payload);
       return payload as T;
-    } catch (error: any) {
-      const isNetworkError = isLikelyNetworkError(error);
-
-      if (attempt >= retryTimes || !isNetworkError) {
+    } catch (error: unknown) {
+      assertCurrent();
+      if (error instanceof Error && error.name === 'AbortError' && !timedOut) throw error;
+      if (attempt >= retryTimes || !isLikelyNetworkError(error)) {
         if (error instanceof ApiError) throw error;
-        if (error?.name === 'AbortError') {
-          throw new ApiError('请求超时，请稍后重试', 408);
-        }
-        if (isLikelyNetworkError(error)) {
-          throw new ApiError('网络连接失败，请检查后端服务和网络后重试', 503);
-        }
-        throw new ApiError(error?.message || '网络请求失败', 500);
+        if (timedOut) throw new ApiError('请求超时，请稍后重试', 408);
+        if (isLikelyNetworkError(error)) throw new ApiError('网络连接失败，请检查后端服务和网络后重试', 503);
+        throw new ApiError(error instanceof Error ? error.message : '网络请求失败', 500);
       }
       await sleep(180 * (attempt + 1));
     } finally {
       clearTimeout(timeout);
+      unsubscribe();
+      options.signal?.removeEventListener('abort', cancel);
     }
   }
-
   throw new ApiError('网络请求失败', 500);
 };
 
-export const apiGet = <T>(path: string): Promise<T> => apiRequest<T>(path, { method: 'GET' });
+export const apiGet = <T>(path: string, options: Pick<RequestInit, 'signal'> = {}): Promise<T> =>
+  apiRequest<T>(path, { ...options, method: 'GET' });
 
 export const apiPost = <T>(path: string, body?: unknown): Promise<T> =>
   apiRequest<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined });

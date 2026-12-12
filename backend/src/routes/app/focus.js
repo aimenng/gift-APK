@@ -18,7 +18,6 @@ import { supabase } from '../../supabaseClient.js';
 import {
   addHoursIso,
   addNotification,
-  assertDateString,
   assertInviteCode,
   buildHttpError,
   ensureUserSettings,
@@ -147,7 +146,10 @@ router.patch(
       currentSeconds = Math.min(currentSeconds, initialSeconds);
     }
 
-    if (isActive && currentSeconds <= 0) {
+    // Countup timers legitimately start at 0; only countdown needs a positive
+    // remaining time to be "active". Without this guard the server silently
+    // forces isActive=false every time the user presses Start in countup mode.
+    if (isActive && currentSeconds <= 0 && mode === 'countdown') {
       isActive = false;
       startedAt = null;
     }

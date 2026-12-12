@@ -17,6 +17,8 @@ interface FetchOptions {
   force?: boolean;
 }
 
+let cacheRevision = 0;
+
 const CACHE_TTL_MS = 3 * 60 * 1000;
 
 let cacheUserId = '';
@@ -65,8 +67,10 @@ export const fetchFocusStats = async ({
   }
   inFlightUserId = userId;
 
+  const revision = ++cacheRevision;
   const request = apiGet<FocusStatsResponse>('/focus/stats')
     .then((result) => {
+      if (revision !== cacheRevision) throw new DOMException('缓存已失效', 'AbortError');
       const stats = result.stats || {
         todayFocusTime: 0,
         todaySessions: 0,
@@ -81,6 +85,10 @@ export const fetchFocusStats = async ({
       return stats;
     })
     .catch((error) => {
+      // A superseded read (updateFocusStatsCache recorded just-completed session
+      // totals, or a newer read started) must not surface its AbortError as a load
+      // failure: Focus.tsx would reset those totals to EMPTY_STATS. Serve this
+      // user's current cached stats whenever they exist; cache misses still throw.
       if (cacheUserId === userId && cachedStats) {
         return cachedStats;
       }
@@ -111,12 +119,14 @@ export const updateFocusStatsCache = (
   stats: CloudFocusStats | null | undefined
 ) => {
   if (!userId || !stats) return;
+  cacheRevision += 1;
   cacheUserId = userId;
   cachedStats = stats;
   cachedAt = Date.now();
 };
 
 export const clearFocusStatsCache = () => {
+  cacheRevision += 1;
   cacheUserId = '';
   cachedStats = null;
   cachedAt = 0;

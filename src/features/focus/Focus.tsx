@@ -122,6 +122,8 @@ export const FocusPage: React.FC = () => {
   const [stats, setStats] = useState<TimerStats>(EMPTY_STATS);
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsError, setStatsError] = useState('');
+  // Informational notices (e.g. "saved locally, will retry") must not render as errors.
+  const [statsNotice, setStatsNotice] = useState('');
 
   const [tickNow, setTickNow] = useState(Date.now());
   const [showCelebrate, setShowCelebrate] = useState(false);
@@ -137,14 +139,12 @@ export const FocusPage: React.FC = () => {
   const isSciTheme = ['neon_cyan', 'electric', 'plasma', 'matrix', 'aurora', 'fire', 'galaxy'].includes(
     colorTheme.id
   );
-  const isDark =
-    typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
-  const currentBg = isSciTheme ? colorTheme.pageBg : isDark ? colorTheme.pageBgDark : colorTheme.pageBg;
-  // Use explicit light-theme colors to avoid blank/low-contrast rendering on some webviews.
-  const textColor = isSciTheme ? '#ffffff' : '#2f3a24';
-  const textSecondary = isSciTheme ? 'rgba(255,255,255,0.72)' : '#65724f';
-  const cardBg = isSciTheme ? 'rgba(255,255,255,0.1)' : 'rgba(255, 255, 255, 0.72)';
-  const borderColor = isSciTheme ? 'rgba(255,255,255,0.22)' : 'rgba(125, 145, 88, 0.28)';
+  // Colours resolve through CSS variables (.focus-page / .dark) so flipping the
+  // theme class repaints immediately instead of waiting for a React re-render.
+  const textColor = 'var(--focus-text)';
+  const textSecondary = 'var(--focus-text-2)';
+  const cardBg = 'var(--focus-card)';
+  const borderColor = 'var(--focus-border)';
 
   const liveCurrentSeconds = useMemo(
     () => computeLiveCurrentSeconds(timerState, tickNow),
@@ -337,6 +337,7 @@ export const FocusPage: React.FC = () => {
         setStats(normalizeStats(result.stats));
         updateFocusStatsCache(currentUser.id, result.stats);
         setStatsError('');
+        setStatsNotice('');
       } catch (error: any) {
         console.error('Failed to sync focus stats:', error);
         // The timer state has already been cleared locally, so without a retry queue these
@@ -347,8 +348,10 @@ export const FocusPage: React.FC = () => {
           !Number.isFinite(status) || status === 0 || status === 408 || status >= 500;
         if (mayNotHaveLanded) {
           queueFocusSession(currentUser.id, sessionMinutes);
-          setStatsError('本次专注已保存，将在网络恢复后自动补报');
+          setStatsError('');
+          setStatsNotice('本次专注已保存，将在网络恢复后自动补报');
         } else {
+          setStatsNotice('');
           setStatsError(mapFocusStatsErrorMessage(error, '同步专注统计失败'));
         }
       }
@@ -458,13 +461,24 @@ export const FocusPage: React.FC = () => {
 
   return (
     <div
-      className="flex flex-col h-full w-full transition-colors duration-500"
+      className={`focus-page relative flex flex-col h-full w-full transition-colors duration-500 ${
+        isSciTheme ? 'focus-page-sci' : ''
+      }`}
       style={
-        { backgroundColor: currentBg, color: textColor, '--focus-accent': colorTheme.primary } as React.CSSProperties
+        {
+          '--focus-accent': colorTheme.primary,
+          '--focus-bg-light': colorTheme.pageBg,
+          '--focus-bg-dark': colorTheme.pageBgDark,
+        } as React.CSSProperties
       }
     >
+      <div className="focus-ambient" aria-hidden="true">
+        <span className="focus-ambient-blob focus-ambient-a" />
+        <span className="focus-ambient-blob focus-ambient-b" />
+        <span className="focus-ambient-blob focus-ambient-c" />
+      </div>
 
-      <header className="flex items-center p-4 pb-2 pt-safe-top justify-between z-10 shrink-0">
+      <header className="relative z-[1] flex items-center p-4 pb-2 pt-safe-top justify-between shrink-0">
         <div className="size-12" />
         <h2 className="text-lg font-bold leading-tight flex-1 text-center transition-colors" style={{ color: textColor }}>
           专注时钟
@@ -478,10 +492,10 @@ export const FocusPage: React.FC = () => {
         </button>
       </header>
 
-      <main className="flex-1 flex flex-col items-center w-full px-4 pt-2 overflow-y-auto hide-scrollbar">
+      <main className="relative z-[1] flex-1 flex flex-col items-center w-full px-4 pt-2 overflow-y-auto hide-scrollbar">
         <div className="pb-32 w-full flex flex-col items-center max-w-md mx-auto">
           <div
-            className="flex items-center gap-2 p-1 rounded-2xl mb-6 border transition-colors"
+            className="focus-card flex items-center gap-2 p-1 rounded-2xl mb-6 border transition-colors"
             style={{ backgroundColor: cardBg, borderColor }}
           >
             {[
@@ -508,6 +522,7 @@ export const FocusPage: React.FC = () => {
             formattedTime={formattedTime}
             progress={progress}
             initialTime={timerState.initialSeconds}
+            remainingSeconds={liveCurrentSeconds}
             isActive={timerState.isActive}
             isSciTheme={isSciTheme}
             colorTheme={colorTheme}
@@ -611,7 +626,7 @@ export const FocusPage: React.FC = () => {
 
             <button
               onClick={() => void toggleTimer()}
-              className={`flex items-center justify-center gap-2 px-8 h-14 rounded-full ${colorTheme.bg} text-white font-bold text-lg shadow-lg hover:scale-105 active:scale-95 transition-all ${
+              className={`focus-start-btn flex items-center justify-center gap-2 px-8 h-14 rounded-full ${colorTheme.bg} text-white font-bold text-lg active:scale-95 transition-all ${
                 isSciTheme ? colorTheme.glow : ''
               }`}
             >
@@ -620,7 +635,7 @@ export const FocusPage: React.FC = () => {
             </button>
           </div>
 
-          {(statsLoading || statsError || timerStateLoading || timerStateError) && (
+          {(statsLoading || statsError || statsNotice || timerStateLoading || timerStateError) && (
             <div className="w-full mb-3 px-2">
               {(statsLoading || timerStateLoading) && (
                 <p className="text-xs" style={{ color: textSecondary }}>
@@ -628,12 +643,17 @@ export const FocusPage: React.FC = () => {
                 </p>
               )}
               {statsError && <p className="text-xs text-red-500 mt-1">{statsError}</p>}
+              {statsNotice && (
+                <p className="text-xs mt-1" style={{ color: textSecondary }}>
+                  {statsNotice}
+                </p>
+              )}
               {timerStateError && <p className="text-xs text-red-500 mt-1">{timerStateError}</p>}
             </div>
           )}
 
           <div className="grid grid-cols-3 gap-3 w-full mb-6">
-            <div className="flex flex-col items-center p-3 rounded-2xl border transition-colors" style={{ backgroundColor: cardBg, borderColor }}>
+            <div className="focus-card flex flex-col items-center p-3 rounded-2xl border transition-colors" style={{ backgroundColor: cardBg, borderColor }}>
               <Zap className={`w-5 h-5 mb-1 ${colorTheme.ring}`} />
               <span className="text-xl font-bold" style={{ color: textColor }}>
                 {stats.todaySessions}
@@ -642,7 +662,7 @@ export const FocusPage: React.FC = () => {
                 今日专注
               </span>
             </div>
-            <div className="flex flex-col items-center p-3 rounded-2xl border transition-colors" style={{ backgroundColor: cardBg, borderColor }}>
+            <div className="focus-card flex flex-col items-center p-3 rounded-2xl border transition-colors" style={{ backgroundColor: cardBg, borderColor }}>
               <Timer className={`w-5 h-5 mb-1 ${colorTheme.ring}`} />
               <span className="text-xl font-bold" style={{ color: textColor }}>
                 {stats.todayFocusTime}
@@ -651,7 +671,7 @@ export const FocusPage: React.FC = () => {
                 分钟
               </span>
             </div>
-            <div className="flex flex-col items-center p-3 rounded-2xl border transition-colors" style={{ backgroundColor: cardBg, borderColor }}>
+            <div className="focus-card flex flex-col items-center p-3 rounded-2xl border transition-colors" style={{ backgroundColor: cardBg, borderColor }}>
               <Flame className={`w-5 h-5 mb-1 ${colorTheme.ring}`} />
               <span className="text-xl font-bold" style={{ color: textColor }}>
                 {stats.streak}
@@ -663,7 +683,7 @@ export const FocusPage: React.FC = () => {
           </div>
 
           <div
-            className="flex items-center gap-3 px-4 py-3 rounded-2xl border w-full"
+            className="focus-card flex items-center gap-3 px-4 py-3 rounded-2xl border w-full"
             style={{ borderColor: colorTheme.primary, backgroundColor: `${colorTheme.primary}20` }}
           >
             <Target className="w-5 h-5" style={{ color: colorTheme.primary }} />

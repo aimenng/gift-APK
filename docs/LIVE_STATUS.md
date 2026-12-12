@@ -1,6 +1,6 @@
 # 线上状态与验证手册（2026-12-07）
 
-这份文件记录**当前真实跑通到哪一步**，以及怎么自己重新验证一遍。别凭记忆，凭命令输出。
+这份文件保留 **2026-12-07 的生产历史证据**，不代表第二阶段候选代码已上线。2026-12-08 的本地改造、独立预览、远程 CI 与生产状态分开记录，见 [工程重审](<./ENGINEERING-REVIEW.md>) 和 [发布清单](<./RELEASE-CHECKLIST.md>)。
 
 ## 一、线上在哪、靠什么活着
 
@@ -38,13 +38,16 @@ SITE_URL=https://www.scu.codes node scripts/live-e2e.mjs
 
 ## 三、数据库迁移怎么上
 
-项目密码不在本机，迁移走 Supabase Management API（用 `.secrets/platform.env` 里的 PAT）：
+2026-12-08 起，迁移入口要求显式目标与项目 ref，不再默认生产，也不再自动读取本机 PAT 文件：
 
 ```bash
-node scripts/apply-migrations-via-api.mjs list       # 看哪些还没上
-node scripts/apply-migrations-via-api.mjs --dry-run  # 只看要执行什么
-node scripts/apply-migrations-via-api.mjs apply      # 真跑，成功才写 schema_migrations
+# 先按发布清单配置 MIGRATION_TARGET、SUPABASE_PROJECT_REF 与对应连接环境。
+npm run db:migrate -- list
+# Management API 兼容入口还需显式注入 SUPABASE_ACCESS_TOKEN。
+node scripts/apply-migrations-via-api.mjs list
 ```
+
+先独立预览库，再同提交远程 CI；生产操作另行确认。具体写入确认、空库初始化和历史账本处理见 [发布清单](<./RELEASE-CHECKLIST.md>)。
 
 ## 四、邮件通道怎么体检
 
@@ -67,7 +70,7 @@ node scripts/_logs.mjs 关键字         # 拉最近一次部署的事件（只�
 
 - `.secrets/platform.env`：`VERCEL_TOKEN`、`SUPABASE_ACCESS_TOKEN`（已被 `.gitignore` 忽略）
 - `.secrets/push-keys.json`：VAPID 公私钥 + `subjectEmail`
-- 两者都**不进 git**。换成新 Token 只需改这两个文件，脚本都从里面读。
+- 两者都**不进 git**。部分历史体检脚本仍从本机文件读取；迁移脚本改为显式环境变量输入，预览工作流使用独立 GitHub Secret。
 
 ## 七、还没做的
 
