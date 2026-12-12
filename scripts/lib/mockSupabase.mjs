@@ -509,5 +509,17 @@ export const createMockSupabase = ({ tables = {}, clock = Date.now(), rpcHandler
       const next = rows.map((row) => transform({ ...row }));
       store.set(name, next);
     },
+    /**
+     * 测试用：直接往表里加一行。mutate 只能逐行改写，不能追加，而真实数据库的
+     * RPC（例如 complete_focus_session 的 `insert ... on conflict`）本来就能建行——
+     * 没有这个原语，handler 只能假装「行一定已经存在」，那会让本地预览里第一次
+     * 完成专注就静默失败。
+     */
+    insert: (name, row) => {
+      if (!store.has(name)) store.set(name, []);
+      const rows = store.get(name);
+      rows.push({ ...row });
+      return { ...row };
+    },
   };
 };

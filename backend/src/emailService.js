@@ -10,11 +10,25 @@ const buildError = (message) => {
 };
 
 /**
+ * Dev-only console transport. Opt-in through SMTP_DEV_CONSOLE=1, and hard-disabled
+ * whenever VERCEL is set so a stray environment variable can never turn a real
+ * deployment into one that prints verification codes to its logs.
+ *
+ * Without this, the local mock preview cannot register anyone at all: request-code
+ * calls requireMailerReady() first, which 503s before any account lookup happens.
+ * That is correct for production and useless for a preview you are supposed to be
+ * able to sign up on.
+ */
+const isDevConsoleMail = () =>
+  !process.env.VERCEL && /^(1|true|yes)$/i.test(String(process.env.SMTP_DEV_CONSOLE || ''));
+
+/**
  * Whether this deployment is able to send mail at all. Deliberately depends only on
  * configuration, never on the recipient, so callers can surface "mail is down" to every
  * request without revealing anything about the address being probed.
  */
 export const assertMailerReady = () => {
+  if (isDevConsoleMail()) return;
   const { host, user, pass, from } = config.smtp;
   if (!host || !user || !pass || !from) {
     throw buildError(
@@ -53,6 +67,17 @@ const getTransporter = () => {
 };
 
 const sendMail = async ({ to, subject, text, html }) => {
+  if (isDevConsoleMail()) {
+    console.log('');
+    console.log('  ┌─ [dev-mail] 没有真发信，验证码直接打印在这里 ─────────');
+    console.log(`  │ 收件人: ${to}`);
+    console.log(`  │ 主题:   ${subject}`);
+    console.log('  │');
+    console.log(`  │ ${text}`);
+    console.log('  └──────────────────────────────────────────────────────');
+    console.log('');
+    return;
+  }
   const mailer = getTransporter();
   await mailer.sendMail({
     from: config.smtp.from,

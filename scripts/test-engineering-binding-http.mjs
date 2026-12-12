@@ -72,6 +72,18 @@ await withLocalPostgres(async (db) => {
       assert.equal(response.status, 200); assert.equal(response.data.settings.isConnected, true);
       assert.doesNotMatch(JSON.stringify(response.data), /password_hash|token_version/);
       const rows = await state(); assert.equal(rows.find((r) => r.id === a).partner_id, b); assert.equal(rows.find((r) => r.id === b).partner_id, a);
+      // The binding RPC predates the couple model: it only writes partner_id and
+      // bound_invitation_code, never users.couple_id. Without mergeCouplesAfterBinding
+      // each partner keeps the separate solo couple ensureCoupleForUser just handed
+      // them, resolveCouple returns two different tenant ids, and every shared read
+      // returns empty — the exact "half a relationship" 2.0 exists to remove.
+      const mockUsers = await (await fetch(`${mock.url}/rest/v1/users?select=id,couple_id`)).json();
+      const scoped = mockUsers.filter((row) => row.id === a || row.id === b);
+      assert.equal(scoped.length, 2);
+      assert.ok(scoped[0].couple_id, 'requester must own a couple');
+      assert.equal(scoped[0].couple_id, scoped[1].couple_id, 'both partners must share one couple');
+      const mockCouples = await (await fetch(`${mock.url}/rest/v1/couples?select=id`)).json();
+      assert.equal(mockCouples.length, 1, 'the absorbed couple must be deleted, not left orphaned');
     });
     await test('replayed HTTP accept is 404 and does not undo the committed pair', async () => {
       const before = await state(); assert.equal((await call(`/bindings/${id}/respond`, b, { action: 'accept' })).status, 404); assert.deepEqual(await state(), before);
