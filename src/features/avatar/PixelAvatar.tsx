@@ -10,8 +10,8 @@ interface PixelAvatarShowcaseProps {
 /**
  * 像素小兰 —— 形象查看器。
  *
- * 展示由小兰自己的照片生成的 4 个像素形象（见 ./sprites.ts），可以左右翻、
- * 下载原图、看这张形象真实用到的 32 色调色板。
+ * 展示 4 个 64×80 的像素形象（见 ./sprites.ts），可以左右翻、下载原图、
+ * 看这张形象真实用到的调色板。画面是手绘角色量化成的像素画，不含真人照片。
  */
 export const PixelAvatarShowcase: React.FC<PixelAvatarShowcaseProps> = ({ isOpen, onClose }) => {
   const [index, setIndex] = useState(0);
@@ -124,12 +124,12 @@ export const PixelAvatarShowcase: React.FC<PixelAvatarShowcaseProps> = ({ isOpen
             </a>
           </div>
 
-          {/* Palette — 这套形象真实用到的 32 个颜色 */}
+          {/* Palette — 这套形象真实用到的颜色 */}
           <p className="v2-caption mb-1.5">
             {sprite.width}×{sprite.height} 像素 · {sprite.palette.length} 色
           </p>
           <div
-            className="grid grid-cols-[repeat(16,minmax(0,1fr))] gap-1"
+            className="grid grid-cols-[repeat(12,minmax(0,1fr))] gap-1"
             aria-hidden="true"
           >
             {sprite.palette.map((color) => (

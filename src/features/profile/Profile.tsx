@@ -485,8 +485,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   {/* 形象展示 */}
                   <p className="v2-section-title">形象展示</p>
                   <div className="grid grid-cols-2 gap-2">
-                    <FeatureTile thumb="/avatars/xiaolan-daily.png" label="像素小兰" desc="四个形象 · 可下载原图" badge="特典" onClick={() => setShowPixelAvatar(true)} />
-                    <FeatureTile thumb="/avatars/xiaolan-doll.png" label="动画小兰" desc="同一套形象 · 动态舞台" badge="新" onClick={() => setShowAnimatedAvatar(true)} />
+                    <FeatureTile thumb="/avatars/pixel/daily.png" label="像素小兰" desc="四个造型 · 24 色像素画" badge="特典" onClick={() => setShowPixelAvatar(true)} />
+                    <FeatureTile thumb="/avatars/anime/plush.png" label="动画小兰" desc="同一组造型 · 手绘动画风" badge="新" onClick={() => setShowAnimatedAvatar(true)} />
                   </div>
 
                   <div className="v2-divider my-3" />

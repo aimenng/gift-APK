@@ -1795,7 +1795,7 @@ button:active, [role="button"]:active {
 }
 
 /* ========== Pixel Avatar Showcase ========== */
-/* 形象是 64×80 的位图精灵（public/avatars/*.png），放大显示时必须保持硬边。
+/* 像素形象是 64×80 的位图精灵（public/avatars/pixel/*.png），放大显示时必须保持硬边。
    旧的轮播（.pixel-avatar-carousel / -track / -slide / -nav / -nav-btn / -meta）
    已随两个形象弹窗重写而删除：那条路的 slide 靠 min-width:100% 撑开，会顶掉
    内联 width:25%，把整条轨道推出视口；箭头也换成了 .v2-icon-btn。 */
@@ -1940,12 +1940,6 @@ button:active, [role="button"]:active {
 /* ═══════════════════════════════════════════
    Cartoon / Animated Avatar Animations
    ═══════════════════════════════════════════ */
-
-.cartoon-avatar-stage {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
 
 /* Idle breathing */
 .cartoon-avatar-breathe {
