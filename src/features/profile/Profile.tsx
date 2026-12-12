@@ -53,10 +53,6 @@ interface ProfilePageProps {
 
 import { SettingsCard } from '@/features/profile/components/SettingsCard';
 import { V2Dialog } from '@/features/profile/components/V2Dialog';
-import {
-  AnimatedLanPreviewIcon,
-  PixelLanPreviewIcon,
-} from '@/features/profile/components/AvatarPreviewIcons';
 import { formatNotificationDateTime } from '@/features/profile/formatNotificationDateTime';
 
 export const ProfilePage: React.FC<ProfilePageProps> = ({
@@ -489,8 +485,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   {/* 形象展示 */}
                   <p className="v2-section-title">形象展示</p>
                   <div className="grid grid-cols-2 gap-2">
-                    <FeatureTile icon={PixelLanPreviewIcon} label="像素小兰" desc="可滑动查看形象" badge="特典" onClick={() => setShowPixelAvatar(true)} />
-                    <FeatureTile icon={AnimatedLanPreviewIcon} label="动画小兰" desc="五个形象卡通版" badge="新" onClick={() => setShowAnimatedAvatar(true)} />
+                    <FeatureTile thumb="/avatars/xiaolan-daily.png" label="像素小兰" desc="四个形象 · 可下载原图" badge="特典" onClick={() => setShowPixelAvatar(true)} />
+                    <FeatureTile thumb="/avatars/xiaolan-doll.png" label="动画小兰" desc="同一套形象 · 动态舞台" badge="新" onClick={() => setShowAnimatedAvatar(true)} />
                   </div>
 
                   <div className="v2-divider my-3" />
@@ -755,12 +751,16 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 /* ── FeatureTile：更多功能里的网格单元格 ── */
 function FeatureTile({
   icon: Icon,
+  thumb,
   label,
   desc,
   badge,
   onClick,
 }: {
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  /** 不传 thumb 时必传。 */
+  icon?: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  /** 传了就用这张图当图标（形象入口用真实形象而不是通用图标）。 */
+  thumb?: string;
   label: string;
   desc: string;
   badge?: string;
@@ -771,9 +771,19 @@ function FeatureTile({
       onClick={onClick}
       className="relative flex items-center gap-3 rounded-[var(--r-sm)] bg-[var(--paper-3)] p-3 text-left transition-colors hover:bg-[var(--sage-50)]"
     >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-[var(--r-sm)] bg-[var(--sage-50)] text-[var(--sage-500)]">
-        <Icon className="size-[18px]" strokeWidth={1.75} />
-      </span>
+      {thumb ? (
+        <img
+          src={thumb}
+          alt=""
+          aria-hidden="true"
+          className="size-9 shrink-0 rounded-[var(--r-sm)] object-cover object-top"
+          style={{ border: '1px solid var(--hairline)' }}
+        />
+      ) : Icon ? (
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-[var(--r-sm)] bg-[var(--sage-50)] text-[var(--sage-500)]">
+          <Icon className="size-[18px]" strokeWidth={1.75} />
+        </span>
+      ) : null}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-medium leading-tight text-[var(--ink)]">
           {label}
